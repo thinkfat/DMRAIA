@@ -1,0 +1,351 @@
+#include "session.hpp"
+#include "dsp_stage.hpp"
+#include "raw_frontend.hpp"
+#include "frontend.hpp"
+#include "analyzer.hpp"
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <condition_variable>
+#include <cmath>
+#include <functional>
+#include <pthread.h>
+
+namespace dmr {
+namespace {
+struct PlotJob {
+    std::shared_ptr<DisplayFrame> frame;
+    Modulation modulation;
+    bool center,eye;
+    int deviation_hz;
+    std::vector<Spectrum::Row> waterfall;
+};
+
+void prepare(PlotJob& job) {
+    auto& f=*job.frame;
+    static const auto palette=[] {
+        std::array<uint32_t,256> pixels{};
+        auto colors=Spectrum::palette();
+        for(size_t i=0;i<pixels.size();++i){
+            auto c=colors[i];
+            pixels[i]=0xff000000u | (uint32_t(c[0])<<16) | (uint32_t(c[1])<<8) | c[2];
+        }
+        return pixels;
+    }();
+    f.water_rows=job.waterfall.size();
+    f.water_pixels.reserve(f.water_rows*Spectrum::width);
+    for(const auto& row:job.waterfall)
+        for(auto index:row) f.water_pixels.push_back(palette[index]);
+    f.plot_center_hz=job.center ? f.modulation.display_center : 0.;
+    f.histogram=job.modulation.histogram(job.center,job.deviation_hz);
+    if(!job.eye) return;
+    auto density=job.modulation.eye_density(job.center,job.deviation_hz);
+    unsigned peak=*std::max_element(density.begin(),density.end());
+    std::vector<uint32_t> colors(peak+1,0xff0c1320u);
+    double scale=std::log1p(std::max(1u,peak));
+    for(unsigned n=1;n<=peak;++n){
+        double t=std::log1p(n)/scale;
+        double b=std::min(1.,1.55*std::pow(t,1.4)),w=std::max(0.,2*t-1);
+        colors[n]=0xff000000u | (uint32_t(24+190*w)<<16) |
+                  (uint32_t(62+150*b+30*w)<<8) | uint32_t(108+128*b-60*w);
+    }
+    f.eye_pixels.resize(density.size());
+    std::transform(density.begin(),density.end(),f.eye_pixels.begin(),
+                   [&](unsigned n){return colors[n];});
+}
+
+// Single-slot mailbox. Drain the final snapshot before announcing EOF or restarting.
+class PlotWorker {
+    std::function<void(std::shared_ptr<DisplayFrame>)> deliver;
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::unique_ptr<PlotJob> pending;
+    bool closing=false;
+    std::exception_ptr failure;
+    std::thread thread;
+    void loop() {
+        pthread_setname_np(pthread_self(),"dmr-plots");
+        try {
+            for(;;){
+                std::unique_ptr<PlotJob> job;
+                {
+                    std::unique_lock<std::mutex> lock(mutex);
+                    ready.wait(lock,[&]{return pending || closing;});
+                    if(!pending) return;
+                    job.swap(pending);
+                }
+                prepare(*job);
+                deliver(std::move(job->frame));
+            }
+        } catch(...) {std::lock_guard<std::mutex> lock(mutex);failure=std::current_exception();}
+    }
+public:
+    explicit PlotWorker(decltype(deliver) callback):deliver(std::move(callback)),thread([this]{loop();}) {}
+    void submit(std::unique_ptr<PlotJob> job) {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if(failure) std::rethrow_exception(failure);
+            job.swap(pending);
+        }
+        ready.notify_one();
+    }
+    void finish() {
+        {std::lock_guard<std::mutex> lock(mutex); closing=true;}
+        ready.notify_one();
+        if(thread.joinable()) thread.join();
+    }
+    void check() const {if(failure) std::rethrow_exception(failure);} // after join
+    ~PlotWorker(){finish();}
+};
+}
+void Session::start(InputProfile p) {
+    stop();
+    {std::lock_guard<std::mutex> l(mx); audio.clear(); frame.reset(); message="Starting reception";}
+    bandwidth=p.bandwidth;
+    rf_gain=p.rtl.gain_tenths;
+    if_gain=p.rtl.if_db.value_or(2);
+    frequency=p.rtl.channel;
+    if_available=false;
+    audio_available=false;
+    stopping=false; active=true;
+    worker=std::thread([this,p] {
+        std::string result;
+        try {run(p); result=stopping ? "Stopped" : "End of file";}
+        catch(const std::exception& e) {result=e.what();}
+        {std::lock_guard<std::mutex> l(mx); message=result;}
+        active=false;
+    });
+}
+void Session::stop() {
+    stopping=true;
+    if(worker.joinable()) worker.join();
+}
+std::shared_ptr<const DisplayFrame> Session::snapshot() {std::lock_guard<std::mutex> l(mx);return frame;}
+std::string Session::state() {std::lock_guard<std::mutex> l(mx);return message;}
+void Session::clear_audio() {std::lock_guard<std::mutex> l(mx);audio.clear();}
+size_t Session::take_audio(int16_t* dst,size_t n,int channels) {
+    std::lock_guard<std::mutex> l(mx);
+    if(queued_slot!=selection || channels!=audio_channels(queued_slot)) return 0;
+    n=std::min(n,audio.size()/channels);
+    std::copy_n(audio.begin(),n*channels,dst);
+    audio.erase(audio.begin(),audio.begin()+n*channels);
+    return n;
+}
+void Session::run(const InputProfile& p) {
+    pthread_setname_np(pthread_self(),"dmr-rf");
+    const bool raw=p.rate!=64000;
+    std::ifstream file;
+    std::unique_ptr<RtlInput> rtl;
+    if(p.live) {
+        if(!raw || !p.cu8 || p.rtl.rate!=p.rate) throw std::runtime_error("Invalid RTL-SDR profile");
+        auto initial=p.rtl;
+        initial.if_db.reset();
+        rtl=std::make_unique<RtlInput>(initial);
+        if_available=rtl->has_if_gain();
+        if(if_available && p.rtl.if_db) rtl->set_if_gain(p.rtl.if_db);
+    } else {
+        file.open(p.file,std::ios::binary);
+        if(!file) throw std::runtime_error("Could not open IQ file");
+    }
+    InputProfile current=p;
+    while(receive(current,rtl.get(),file) && !stopping){
+        current.rtl.channel=frequency.load();
+        rtl->retune(current.rtl.channel,current.rtl.offset);
+        current.bandwidth=bandwidth.load();
+        current.rtl.gain_tenths=rf_gain.load();
+        rtl->set_gain(current.rtl.gain_tenths);
+        int db=if_gain.load();
+        current.rtl.if_db=db>=3 ? std::optional<int>(db) : std::nullopt;
+        if(if_available) rtl->set_if_gain(current.rtl.if_db);
+        std::lock_guard<std::mutex> lock(mx);
+        audio.clear();frame.reset();
+    }
+}
+bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
+    const bool raw=p.rate!=64000;
+    std::optional<RawFrontend> rf;
+    if(raw) rf.emplace(p.rate,p.rtl.offset,p.bandwidth);
+    std::unique_ptr<void,decltype(&dmr_voice_destroy)> voice(dmr_voice_create(1),dmr_voice_destroy);
+    if(!voice) throw std::bad_alloc();
+    const bool has_audio=dmr_voice_has_audio(voice.get());
+    audio_available=has_audio;
+    struct IqBlock {
+        std::vector<float> channel,wide;
+        int threshold;
+        bool final;
+    };
+    struct SymbolInput {
+        std::vector<float> hz,power;
+        std::unique_ptr<PlotJob> display;
+        int threshold;
+    };
+    struct VoiceInput {
+        std::vector<float> hz;
+        std::unique_ptr<PlotJob> display;
+    };
+    auto start=std::chrono::steady_clock::now();
+    PlotWorker plots([this](std::shared_ptr<DisplayFrame> f){
+        std::shared_ptr<const DisplayFrame> next=std::move(f);
+        std::lock_guard<std::mutex> lock(mx);
+        frame.swap(next);
+    });
+    SlotState slots;
+    std::array<int16_t,2*685> pcm{};
+    int previous_slot=-1;
+    DspStage<VoiceInput> decoder("dmr-voice",[&](VoiceInput in) {
+        int slot=selection;
+        if(slot!=previous_slot){
+            dmr_voice_select(voice.get(),slot==both_downmix ? DMR_VOICE_BOTH : slot);
+            previous_slot=slot;
+        }
+        if(!in.hz.empty()){
+            int n=dmr_voice_process(voice.get(),in.hz.data(),int(in.hz.size()),has_audio ? pcm.data() : nullptr);
+            int events;
+            auto batch=dmr_voice_events(voice.get(),&events);
+            for(int i=0;i<events;++i) slots.observe(batch[i]);
+            std::lock_guard<std::mutex> lock(mx);
+            if(n && slot==selection){
+                const int channels=audio_channels(slot);
+                if(slot!=queued_slot) audio.clear();
+                queued_slot=slot;
+                audio.insert(audio.end(),pcm.begin(),pcm.begin()+n*channels);
+                while(audio.size()>size_t(2048*channels)) audio.pop_front();
+            }
+        }
+        if(in.display){
+            auto& frame=*in.display->frame;
+            frame.bursts=dmr_voice_bursts(voice.get());
+            frame.lanes=slots.snapshot(frame.samples);
+            plots.submit(std::move(in.display));
+        }
+    });
+
+    // Moving average of the last 64 accepted level fits (one hop = 64 symbols).
+    std::array<std::pair<double,double>,64> history{};
+    double offset_sum=0,inner_sum=0;
+    size_t fit_count=0,fit_pos=0;
+    Analyzer timing;
+    Output out;
+    Modulation modulation(p.scale.eye_traces);
+    int previous_threshold=0;
+    bool previous_track=false;
+    DspStage<SymbolInput> symbols("dmr-timing",[&](SymbolInput in) {
+        if(in.threshold!=previous_threshold){
+            timing.set_threshold(in.threshold);
+            previous_threshold=in.threshold;
+        }
+        bool track=tracking;
+        if(track!=previous_track){timing.set_tracking(track,out);previous_track=track;}
+        if(!in.hz.empty()){
+            timing.process(in.hz.data(),in.power.data(),in.hz.size(),out);
+            for(float symbol:out.symbols){
+                if(!modulation.symbol(symbol)) continue;
+                const auto& fit=modulation.reading();
+                if(!fit.valid) continue;
+                auto& old=history[fit_pos];
+                offset_sum+=fit.offset-old.first;
+                inner_sum+=fit.inner-old.second;
+                old={fit.offset,fit.inner};
+                fit_pos=(fit_pos+1)%history.size();
+                fit_count=std::min(fit_count+1,history.size());
+            }
+            for(auto& e:out.eyes) modulation.eye(e);
+        }
+        if(in.display){
+            auto& f=*in.display->frame;
+            auto status=timing.status();
+            f.measuring=std::get<bool>(status.at("stream_valid"));
+            f.locked=std::get<bool>(status.at("locked"));
+            f.pattern=std::get<std::string>(status.at("sync_pattern"));
+            f.correlation=std::get<double>(status.at("sync_correlation"));
+            f.snr=std::get<double>(status.at("channel_snr_db"));
+            f.modulation=modulation.reading();
+            if(fit_count){
+                f.modulation.offset=offset_sum/fit_count;
+                f.modulation.inner=inner_sum/fit_count;
+            }
+            in.display->modulation=modulation;
+        }
+        decoder.push({std::move(in.hz),std::move(in.display)});
+    });
+
+    ChannelFrontend frontend;
+    ChannelBlock block;
+    Spectrum spec(raw,-75,p.scale.noise_floor,true);
+    IQResampler rc,rw;
+    std::vector<IQ> c48,w48;
+    uint64_t samples=0,published=0;
+    DspStage<IqBlock> channel("dmr-channel",[&](IqBlock in){
+        const size_t count=in.channel.size()/2;
+        spec.set_threshold(in.threshold);
+        rc.process(in.channel.data(),count,c48);
+        if(raw) rw.process(in.wide.data(),count,w48);
+        spec.process(raw ? w48.data() : c48.data(),c48.data(),c48.size());
+        frontend.process(in.channel.data(),count,block);
+        samples+=block.hz.size();
+        std::unique_ptr<PlotJob> job;
+        if(in.final || samples-published>=3840){
+            job=std::make_unique<PlotJob>();
+            job->frame=std::make_shared<DisplayFrame>();
+            job->center=centered;
+            job->deviation_hz=p.scale.deviation_hz;
+            job->eye=eye_enabled;
+            auto& f=*job->frame;
+            f.samples=samples;
+            f.has_spectrum=spec.last_spectrum_end!=0;
+            f.channel_dbfs=spec.channel_dbfs;
+            f.spectrum=spec.dbfs_hz;
+            f.bands=spec.metrics;
+            size_t rows=std::min<uint64_t>(spec.rows,spec.history);
+            job->waterfall.reserve(rows);
+            f.water_power.reserve(rows);
+            for(size_t i=0;i<rows;++i){
+                job->waterfall.push_back(spec.row_by_age(i));
+                f.water_power.push_back(spec.power_by_age(i));
+            }
+            published=samples;
+        }
+        symbols.push({std::move(block.hz),std::move(block.power),std::move(job),in.threshold});
+    });
+    std::vector<float> iq(8192);
+    std::array<unsigned char,8192> bytes{};
+    uint64_t input_pairs=0;
+    {std::lock_guard<std::mutex> l(mx);message=p.live ? "Live" : "Replay";}
+    int applied_bw=p.bandwidth,applied_gain=p.rtl.gain_tenths,applied_if=p.rtl.if_db.value_or(2);
+    bool retuning=false;
+    while(!stopping) {
+        if(rtl && frequency.load()!=p.rtl.channel){retuning=true;break;}
+        int bw=bandwidth.load(),gain=rf_gain.load(),db=if_gain.load();
+        if(rf && bw!=applied_bw){rf->set_bandwidth(bw);applied_bw=bw;}
+        if(rtl && gain!=applied_gain){rtl->set_gain(gain);applied_gain=gain;}
+        if(rtl && if_available && db!=applied_if){
+            rtl->set_if_gain(db>=3 ? std::optional<int>(db) : std::nullopt);
+            applied_if=db;
+        }
+        size_t count;
+        if(rtl) {count=rtl->read(bytes.data(),bytes.size())/2;if(!count) continue;}
+        else {
+            int stride=p.cu8 ? 2 : 8;
+            file.read(p.cu8 ? reinterpret_cast<char*>(bytes.data()) : reinterpret_cast<char*>(iq.data()),std::min(4096,p.rate/60)*stride);
+            if(file.bad() || file.gcount()%stride) throw std::runtime_error("Invalid IQ file");
+            count=file.gcount()/stride;
+            if(!count) break;
+        }
+        if(p.cu8) for(size_t i=0;i<count*2;++i) iq[i]=(bytes[i]-127.5f)/128.f;
+        IqBlock input{{},{},threshold.load(),false};
+        if(rf) rf->process(iq.data(),count,input.channel,&input.wide);
+        else input.channel.assign(iq.begin(),iq.begin()+2*count);
+        channel.push(std::move(input));
+        input_pairs+=count;
+        if(!rtl) std::this_thread::sleep_until(start+std::chrono::microseconds(input_pairs*1000000/p.rate));
+    }
+    if(rtl && !retuning) rtl->stop();
+    channel.push({{},{},threshold.load(),true});
+    channel.finish();
+    symbols.finish();
+    decoder.finish();
+    plots.finish();
+    plots.check();
+    return retuning;
+}
+}

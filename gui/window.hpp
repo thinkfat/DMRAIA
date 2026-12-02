@@ -1,0 +1,239 @@
+#pragma once
+#include <QCoreApplication>
+#include "audio.hpp"
+#include "receiver_config.hpp"
+#include <QMessageBox>
+#include "plots.hpp"
+#include "messages.hpp"
+#include <QApplication>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSpinBox>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QFile>
+#include <QMap>
+
+class Window : public QWidget {
+    Q_DECLARE_TR_FUNCTIONS(Window)
+    dmr::Session session;
+    Playback audio;
+    bool audio_initialized=false;
+    std::unique_ptr<QMediaDevices> devices;
+    QSettings settings{ReceiverConfig::configPath(),QSettings::IniFormat};
+    int displaySetting(const QString& key,int fallback,int low,int high) {
+        const QString name="display/"+key;
+        bool ok=false;
+        int value=settings.value(name).toInt(&ok);
+        if(ok && value>=low && value<=high) return value;
+        settings.setValue(name,fallback);
+        return fallback;
+    }
+    const dmr::PlotScale scale{displaySetting("noise_floor_dbfs_hz",-110,-300,-51),
+                               displaySetting("deviation_half_range_hz",4000,1,100000),
+                               displaySetting("histogram_max_count",50,1,1000000),
+                               std::size_t(displaySetting("eye_trace_count",dmr::Modulation::default_eye_traces,1,2000))};
+    Plots* plots=new Plots(scale);
+    QComboBox *source=new QComboBox,*slot=new QComboBox;
+    QLineEdit* path=new QLineEdit;
+    QPushButton *browse=new QPushButton("…"),*run=new QPushButton(tr("Start"));
+    QSpinBox *index=new QSpinBox,*bw=new QSpinBox,*gate=new QSpinBox,*ifgain=new QSpinBox;
+    QDoubleSpinBox *freq=new QDoubleSpinBox,*gain=new QDoubleSpinBox;
+    QCheckBox *center=new QCheckBox(tr("Center eye diagram and histogram")),*eye=new QCheckBox(tr("Show eye diagram")),
+              *track=new QCheckBox(tr("Track decision levels")),*sound=new QCheckBox(tr("Audio"));
+    QLabel *state=new QLabel,*values=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
+    QTimer refresh,pump;
+    bool live() const{return source->currentIndex()==0;}
+    static QMap<QByteArray,QByteArray> metadata(const QString& file) {
+        QFile side(file+".txt");
+        QMap<QByteArray,QByteArray> meta;
+        if(side.open(QIODevice::ReadOnly)) {
+            while(!side.atEnd()){
+                const auto line=side.readLine().trimmed();auto eq=line.indexOf('=');
+                if(eq>0)meta.insert(line.left(eq),line.mid(eq+1));
+            }
+        }
+        return meta;
+    }
+    void controls() {
+        bool raw=source->currentIndex()!=1;
+        const bool running=session.running();
+        source->setEnabled(!running);
+        index->setEnabled(live() && !running);freq->setEnabled(live());gain->setEnabled(live());ifgain->setEnabled(live() && (!running || session.if_available));
+        browse->setEnabled(!live() && !running);path->setEnabled(!live() && !running);
+        bw->setEnabled(raw);
+    }
+    void fileSelected(const QString& file) {
+        if(file.isEmpty())return;
+        path->setText(file);
+        auto meta=metadata(file);
+        if(meta["format"]=="cu8" || meta["format"]=="cf32"){
+            source->setCurrentIndex(meta["format"]=="cu8"?2:3);
+            if(meta.contains("channel_bw_hz"))bw->setValue(meta["channel_bw_hz"].toInt());
+            return;
+        }
+        if(file.endsWith(".cu8",Qt::CaseInsensitive))source->setCurrentIndex(2);
+    }
+    void start() {
+        if(!live() && path->text().isEmpty()) {
+            fileSelected(QFileDialog::getOpenFileName(this,tr("Open IQ file")));
+            if(path->text().isEmpty())return;
+        }
+        dmr::InputProfile p;
+        p.scale=scale;
+        p.live=live();p.cu8=live() || source->currentIndex()==2;
+        p.file=path->text().toStdString();
+        p.rate=64000;
+        if(source->currentIndex()!=1){
+            try {
+                const auto cfg=ReceiverConfig::load();
+                p.rate=cfg.rate;p.rtl.offset=cfg.offset;
+                if(p.live) p.rtl.ppm=cfg.ppm;
+                else {
+                    auto meta=metadata(path->text());
+                    if(meta.contains("sample_rate"))p.rate=meta["sample_rate"].toInt();
+                    if(meta.contains("tuner_offset_hz")){
+                        bool ok=false;p.rtl.offset=meta["tuner_offset_hz"].toInt(&ok);
+                        if(!ok)throw std::runtime_error(tr("Invalid tuner offset in the recording metadata file").toStdString());
+                    }
+                    if(p.rate!=256000 && p.rate!=1024000)
+                        throw std::runtime_error(tr("Invalid sample rate in the recording metadata file").toStdString());
+                }
+            } catch(const std::exception& e){QMessageBox::warning(this,tr("Reception"),QString::fromUtf8(e.what()));return;}
+        }
+        p.bandwidth=bw->value();p.rtl.rate=p.rate;
+        p.rtl.channel=uint32_t(std::llround(freq->value()*1e6));p.rtl.index=index->value();
+        p.rtl.gain_tenths=int(std::lround(gain->value()*10));if(ifgain->value()>=3)p.rtl.if_db=ifgain->value();
+        audio.close();audio_initialized=false;session.start(p);plots->set({});
+        display();
+    }
+    void reopen_audio() {
+        audio.close();
+        session.clear_audio();
+        if(sound->isChecked() && session.running() && session.audio_available)
+            audio.open(session.selection);
+    }
+    void display() {
+        auto f=session.snapshot();
+        plots->set(f);
+        state->setText(sessionMessage(session.state()));
+        controls();
+        run->setText(session.running() ? tr("Stop") : tr("Start"));
+        if(session.running() && session.audio_available && !audio_initialized){
+            audio_initialized=true;
+            if(!devices){
+                devices=std::make_unique<QMediaDevices>();
+                connect(devices.get(),&QMediaDevices::audioOutputsChanged,this,&Window::reopen_audio);
+            }
+            if(sound->isChecked()) audio.open(session.selection);
+        }
+        audioState->setText(!sound->isChecked() ? tr("Muted") :
+                            session.audio_available ? audio.status :
+                            f ? tr("No audio decoder installed") : QString{});
+        if(!f){values->clear();lane1->clear();lane2->clear();return;}
+        const auto& m=f->modulation;
+        QString text=tr("%1  ·  %L2 s\nSync %3  ·  Correlation %L4")
+            .arg(f->measuring?tr("Sync locked · measuring"):f->locked?tr("Sync locked"):tr("Searching"))
+            .arg(f->samples/48000.,0,'f',1).arg(QString::fromStdString(f->pattern)).arg(f->correlation,0,'f',3);
+        if(m.symbols>=256 && m.inner>0)text+=tr("\n\nCarrier offset  %L1 Hz\nInner / outer deviation  %L2 / %L3 Hz\nRMS  %L4 Hz  ·  relative %L5%6")
+            .arg(m.offset,0,'f',1).arg(m.inner,0,'f',1).arg(m.outer(),0,'f',1).arg(m.rms,0,'f',1)
+            .arg(m.relative,0,'f',3).arg(m.valid?"":tr("  (held)"));
+        if(f->snr> -990)text+=tr("\nChannel SNR  %L1 dB").arg(f->snr,0,'f',1);
+        values->setText(text);
+        for(int i=0;i<2;++i){const auto& r=f->lanes[i];
+            (i?lane2:lane1)->setText(tr("TS%1   %2\nTG  %3     Source ID  %4").arg(i+1)
+                .arg(receptionLabel(r.state)).arg(r.tg?QString::number(*r.tg):"—")
+                .arg(r.source?QString::number(*r.source):"—"));}
+    }
+    template<class Widget,class Signal>
+    void bind(const QString& key,Widget* widget,const char* property,Signal changed) {
+        const QString name="gui/"+key;
+        if(settings.contains(name))
+            widget->setProperty(property,settings.value(name));
+        settings.setValue(name,widget->property(property));
+        connect(widget,changed,this,[this,name,widget,property]{
+            settings.setValue(name,widget->property(property));
+        });
+    }
+protected:
+    void closeEvent(QCloseEvent* event) override {
+        settings.setValue("gui/window_geometry",saveGeometry());
+        settings.sync();
+        QWidget::closeEvent(event);
+    }
+public:
+    explicit Window(const QString& file) {
+        source->setObjectName("source");index->setObjectName("deviceIndex");
+        path->setObjectName("inputFile");run->setObjectName("start");slot->setObjectName("timeslot");
+        state->setObjectName("receptionState");lane2->setObjectName("ts2");
+        setWindowTitle(tr("DMR Air Interface Analyzer"));resize(1420,880);
+        auto* layout=new QHBoxLayout(this);layout->addWidget(plots,2);
+        auto* panel=new QWidget;auto* column=new QVBoxLayout(panel);
+        auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(panel);layout->addWidget(scroll,1);
+        auto* group=new QGroupBox(tr("Reception"));auto* form=new QFormLayout(group);column->addWidget(group);
+        source->addItems({"RTL-SDR",tr("Channel IQ file · 64 kS/s cf32"),tr("Raw IQ file · cu8"),tr("Raw IQ file · cf32")});
+        form->addRow(tr("Source"),source);
+        auto* files=new QHBoxLayout;files->addWidget(path);files->addWidget(browse);form->addRow(tr("File"),files);
+        index->setRange(0,255);form->addRow(tr("RTL device index"),index);
+        freq->setDecimals(6);freq->setRange(1,2000);freq->setSingleStep(.000250);freq->setValue(438.3125);form->addRow(tr("Channel (MHz)"),freq);
+        bw->setRange(6000,16000);bw->setSingleStep(500);bw->setValue(12000);form->addRow(tr("RX bandwidth (Hz)"),bw);
+        gain->setRange(-10,100);gain->setDecimals(1);gain->setValue(19);form->addRow(tr("RF gain (dB)"),gain);
+        ifgain->setRange(2,56);ifgain->setSpecialValueText(tr("Device default"));form->addRow(tr("E4000 IF (dB)"),ifgain);
+        gate->setRange(-140,0);gate->setValue(-75);form->addRow(tr("Trigger threshold (dBFS)"),gate);
+        column->addWidget(run);
+        slot->addItems({tr("Auto"),"TS1","TS2",tr("Both"),tr("Both - Downmix")});slot->setCurrentIndex(2);
+        auto* audioRow=new QHBoxLayout;audioRow->addWidget(sound);audioRow->addWidget(slot);column->addLayout(audioRow);
+        column->addWidget(audioState);column->addWidget(center);column->addWidget(eye);column->addWidget(track);
+        for(auto* c:{sound,eye,center})c->setChecked(true);
+        for(auto* label:{state,values,lane1,lane2}){label->setWordWrap(true);column->addWidget(label);}
+        column->addStretch();
+        connect(browse,&QPushButton::clicked,this,[this]{fileSelected(QFileDialog::getOpenFileName(this,tr("Open IQ file")));});
+        connect(source,&QComboBox::currentIndexChanged,this,[this]{controls();});
+        connect(run,&QPushButton::clicked,this,[this]{
+            if(session.running()){session.stop();audio.close();display();}
+            else start();
+        });
+        // Apply typed numbers when committed; arrow steps still act immediately.
+        for(QAbstractSpinBox* box:std::array<QAbstractSpinBox*,5>{freq,bw,gain,ifgain,gate})
+            box->setKeyboardTracking(false);
+        connect(freq,&QDoubleSpinBox::valueChanged,this,[this](double mhz){
+            session.frequency=uint32_t(std::llround(mhz*1e6));
+        });
+        connect(bw,&QSpinBox::valueChanged,this,[this](int hz){session.bandwidth=hz;});
+        connect(gain,&QDoubleSpinBox::valueChanged,this,[this](double db){session.rf_gain=int(std::lround(db*10));});
+        connect(ifgain,&QSpinBox::valueChanged,this,[this](int db){session.if_gain=db;});
+        connect(slot,&QComboBox::currentIndexChanged,this,[this](int s){session.selection=s;reopen_audio();});
+        connect(gate,&QSpinBox::valueChanged,this,[this](int v){session.threshold=v;});
+        connect(eye,&QCheckBox::toggled,this,[this](bool v){session.eye_enabled=v;});
+        connect(center,&QCheckBox::toggled,this,[this](bool v){session.centered=v;});
+        connect(track,&QCheckBox::toggled,this,[this](bool v){session.tracking=v;});
+        connect(sound,&QCheckBox::toggled,this,&Window::reopen_audio);
+        connect(&pump,&QTimer::timeout,this,[this]{audio.pump(session);});pump.start(10);
+        connect(&refresh,&QTimer::timeout,this,[this]{display();});refresh.start(80);
+        bind("source",source,"currentIndex",&QComboBox::currentIndexChanged);
+        bind("file",path,"text",&QLineEdit::textChanged);
+        bind("device_index",index,"value",&QSpinBox::valueChanged);
+        bind("frequency_mhz",freq,"value",&QDoubleSpinBox::valueChanged);
+        bind("rx_bandwidth_hz",bw,"value",&QSpinBox::valueChanged);
+        bind("rf_gain_db",gain,"value",&QDoubleSpinBox::valueChanged);
+        bind("if_gain_db",ifgain,"value",&QSpinBox::valueChanged);
+        bind("threshold_dbfs",gate,"value",&QSpinBox::valueChanged);
+        bind("timeslot",slot,"currentIndex",&QComboBox::currentIndexChanged);
+        bind("audio",sound,"checked",&QCheckBox::toggled);
+        bind("eye",eye,"checked",&QCheckBox::toggled);
+        bind("center",center,"checked",&QCheckBox::toggled);
+        bind("tracking",track,"checked",&QCheckBox::toggled);
+        restoreGeometry(settings.value("gui/window_geometry").toByteArray());
+        controls();display();
+        if(!file.isEmpty()){source->setCurrentIndex(1);fileSelected(file);start();}
+    }
+};

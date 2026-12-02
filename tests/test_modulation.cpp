@@ -1,0 +1,48 @@
+#include "modulation.hpp"
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <stdexcept>
+
+void check(bool value) { if (!value) throw std::runtime_error("Modulation regression"); }
+int main() {
+    dmr::Modulation m;
+    for (int i=0;i<256;++i) check(m.symbol(400+(2*(i%4)-3)*648)==(i==255));
+    auto r=m.reading();
+    check(r.valid && r.display_center==400 && r.inner==648 && r.outer()==1944 && r.rms==0);
+    auto hist=m.histogram();
+    for (int level:{-1944,-648,648,1944}) check(hist[int((3500+level)/43.75)]==64);
+    for (int i=0;i<512;++i) m.symbol(100);
+    check(!m.reading().valid);
+    double center=m.reading().display_center;
+    for (int i=0;i<256;++i) m.symbol(100);
+    check(m.reading().display_center==center);
+    hist=m.histogram(false);
+    check(hist[82]==512);
+    std::array<float,480> frame{};
+    for (int i=0;i<10;++i) m.eye(frame);
+    auto pixels=m.eye_density(false);
+    check(pixels[150*480+456]==200 && pixels[150*480+457]==0);
+    check(std::accumulate(pixels.begin(),pixels.end(),0u)==457*200);
+    dmr::Modulation edges;
+    edges.symbol(-4000); edges.symbol(4000); edges.symbol(4001);
+    auto expanded=edges.histogram(false,4000);
+    check(expanded.front()==1 && expanded.back()==1);
+    check(std::accumulate(expanded.begin(),expanded.end(),0u)==2);
+    frame.fill(4000);
+    edges.eye(frame);
+    check(edges.eye_density(false,4000)[0]==24);
+    check(edges.eye_density(false,5000)[30*480]==24);
+
+    dmr::Modulation limited(25);
+    frame.fill(4000);
+    limited.eye(frame);
+    frame.fill(-4000);
+    limited.eye(frame);
+    auto latest=limited.eye_density(false,4000);
+    check(latest[0]==1 && latest[299*480]==24);
+
+    dmr::Modulation extended(250);
+    for (int i=0;i<11;++i) extended.eye(frame);
+    check(extended.eye_density(false,4000)[299*480]==250);
+}

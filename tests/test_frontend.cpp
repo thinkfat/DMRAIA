@@ -1,0 +1,27 @@
+#include "frontend.hpp"
+#include <cmath>
+#include <stdexcept>
+
+int main() {
+    std::vector<float> iq(8000);
+    for (unsigned n=0;n<4000;++n) {
+        double angle=n*2*3.141592653589793*2000/64000;
+        iq[2*n]=std::cos(angle); iq[2*n+1]=std::sin(angle);
+    }
+    dmr::ChannelFrontend matched, raw(false), split;
+    dmr::ChannelBlock a,b,c;
+    matched.process(iq.data(),4000,a); raw.process(iq.data(),4000,b);
+    if (a.hz.size()!=2967 || std::abs(b.hz.back()-2000)>2 ||
+        std::abs(a.hz.back()-2000)>2 || std::abs(b.power.back()-1)>.001)
+        throw std::runtime_error("Tone or stream length");
+    size_t pos=0;
+    for (unsigned n=0;n<4000;++n) {
+        split.process(&iq[2*n],1,c);
+        for (size_t k=0;k<c.hz.size();++k,++pos) {
+            if (a.hz[pos]!=c.hz[k] || a.power[pos]!=c.power[k] ||
+                a.power[pos]!=(pos<50 ? 0.f : b.power[pos-50]) || b.hz[pos]!=a.fm48[pos])
+                throw std::runtime_error("Fragmentation, delay or bypass");
+        }
+    }
+    if (pos!=a.hz.size()) throw std::runtime_error("Dropped output");
+}

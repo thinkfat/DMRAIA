@@ -1,0 +1,269 @@
+# DMR Air Interface Analyzer
+
+A standalone C++17 analyzer for DMR 4FSK on little-endian Linux. The Qt 6 application, `dmr_analyzer`, provides live RTL-SDR reception and real-time IQ file replay with spectrum, waterfall, eye diagram, decision-level histogram, modulation measurements and per-slot call information. The command-line tool, `dmr_replay`, processes the same inputs and exports events and analysis data. Both use the shared `dmr_core` library and support decoded audio through an optional plugin.
+
+## Build and run
+
+Build with CMake 3.16 or later, a C compiler and a C++17 compiler. The CLI has no Qt dependency.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+build/dmr_replay --help
+```
+
+For the GUI, install Qt 6.2 or later with Widgets, Multimedia and Linguist Tools, then enable the GUI target:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDMR_BUILD_GUI=ON
+cmake --build build -j
+build/dmr_analyzer
+```
+
+With GNU Make, use `make -j test` for the CLI and its tests, or `make -j gui` for the GUI. GNU Make uses pkg-config to locate Qt. The executables are in `build-make/`. Live reception requires `librtlsdr.so.0` or `librtlsdr.so.2`, which is loaded when accessing the hardware. File replay works without it.
+
+### Linux AppImage
+
+The [Linux AppImage workflow](.github/workflows/appimage.yml) builds the
+x86-64 GUI on Ubuntu 24.04 and bundles Qt with PulseAudio support and
+`librtlsdr.so.2`. The AppImage ships without a voice decoder. It targets Ubuntu 24.04 and
+comparably recent Linux distributions. Desktop audio uses PulseAudio or PipeWire's PulseAudio
+interface. Live reception requires host USB permissions for the RTL-SDR device.
+
+Run the workflow manually to download a test build from the Actions run.
+Pushing a version tag such as `v0.1.0` creates a GitHub Release or attaches
+the AppImage and its SHA-256 checksum to the existing release for that tag.
+To run a downloaded AppImage:
+
+```sh
+sha256sum --check DMR-Analyzer-x86_64.AppImage.sha256
+chmod +x DMR-Analyzer-x86_64.AppImage
+./DMR-Analyzer-x86_64.AppImage
+```
+
+On systems without FUSE support, run it with `--appimage-extract-and-run`.
+
+## IQ inputs and CLI replay
+
+The default input is centered, channel-filtered IQ at 64 kS/s. Each sample is a headerless pair of interleaved I and Q values in IEEE 754 little-endian float32.
+
+```sh
+build/dmr_replay ../DMR_Referenz_M12_5/inputs/dmr_voice_64ksps.cfile \
+  --events slots.csv --slot-states last_heard.csv
+```
+
+Use new output filenames for each run. The events CSV covers both slots and records the sample position on the 48 kS/s clock, the slot (0 for unknown, 1 or 2), and the pattern ID defined in `native/voice/decoder.h`. With a compatible [audio decoder plugin](#optional-audio-decoders), add `--wav ts2.wav` for 16-bit, 8 kHz mono PCM, including pauses. Audio selection defaults to TS2. Use `--slot 1` for TS1 or `--slot 0` for automatic selection.
+
+### Raw IQ files
+
+Raw input can be headerless complex float32 (`cf32`, the default) or interleaved unsigned bytes (`cu8`). CU8 values are normalized as `(value - 127.5) / 128`. The tuner offset is the recorded tuner center frequency minus the DMR channel frequency. For example, the default 256 kS/s profile uses a tuner center of 438.4085 MHz for a channel at 438.3125 MHz.
+
+| Input rate | Default tuner offset | Decimation | Shared FIR delay in input samples |
+| --- | ---: | ---: | ---: |
+| 256 kS/s | +96 kHz | 4 | 123 |
+| 1024 kS/s | +100 kHz | 16 | 493 |
+
+```sh
+build/dmr_replay recording.cu8 --raw-rate 256000 --raw-format cu8 \
+  --channel-bw 12000 --events raw-events.csv \
+  --slot-states raw-slots.csv --spectrum raw-spectrum
+
+build/dmr_replay recording.cfile --raw-rate 1024000 --tuner-offset 250000 \
+  --events offset-events.csv --spectrum offset-spectrum
+```
+
+`dmr::RawFrontend` digitally centers the channel and moves receiver DC into the filters' stopbands. It produces synchronized narrowband and wideband outputs at 64 kS/s. The narrow Hamming FIR accepts a full channel bandwidth of 6–16 kHz (12 kHz by default) and has a 2.5 kHz transition width. The wide FIR has a 21 kHz cutoff and a 4 kHz transition width. The shorter wideband filter is delay-aligned with the narrowband filter. Decimation starts at input sample 0 with zero-initialized filter history. Raw replay ends at the last input sample. The CLI computes the wideband branch when spectrum or checkpoint output is requested.
+
+### Live RTL-SDR reception
+
+```sh
+build/dmr_replay --list-devices
+build/dmr_replay --rtl 0 --channel-hz 438312500 --raw-rate 256000 \
+  --gain-db 19 --seconds 60 --events live-events.csv \
+  --slot-states live-slots.csv --spectrum live-spectrum --record-iq live.cu8
+```
+
+Select the device by the index from `--list-devices`. Supply the DMR channel frequency in Hz. The CLI calculates the tuner center and digital mixing offset from the selected raw profile. Set hardware frequency correction with `--ppm N`. To change channels in the CLI, start a new run. With `--seconds`, a successful run processes exactly the requested duration at the selected sample rate. Otherwise, reception runs until Ctrl+C or SIGTERM.
+
+The CLI chooses the nearest supported RF gain and disables both AGCs. On E4000 tuners it also sets six IF stages. The default IF stage selection corresponds to `--if-gain-db 20`, yielding 21 dB total. The startup report includes tuning and gain settings. An explicit IF gain requires an E4000.
+
+`--record-iq` writes the contiguous CU8 samples processed by the CLI. The sidecar `live.cu8.txt` records frequencies, sample rate and replay options. Replay the example capture with:
+
+```sh
+build/dmr_replay live.cu8 --raw-rate 256000 --raw-format cu8 \
+  --events comparison-events.csv --slot-states comparison-slots.csv
+```
+
+The asynchronous USB reader uses a preallocated ring for 524,288 IQ pairs. The CLI reports peak ring occupancy, discarded pairs, processed pairs and DSP processing time. The ring counters measure losses at the adapter. Losses before the USB callback may go undetected because the stream has no hardware sample counter. On a reported USB error or ring overrun, the CLI finalizes output for the contiguous section and exits with an error status.
+
+## Qt analyzer
+
+Select **RTL-SDR** for live reception or choose a channel IQ or raw IQ file as the source. Set the channel and gains for live reception, then press **Start**. The GUI restores its previous source and file. A file passed on the command line takes precedence and starts replay immediately:
+
+```sh
+build/dmr_analyzer ../DMR_Referenz_M12_5/inputs/dmr_voice_64ksps.cfile
+```
+
+The file picker uses the capture's `.txt` sidecar, when present, for raw format and channel bandwidth. Raw replay uses the recorded rate and tuner offset when available and falls back to the receiver configuration. Real-time replay retains the final display at the end of the file.
+
+Audio, timeslot selection, trigger threshold, centering, eye visibility and decision-level tracking can be changed during reception. Live reception also supports changing the channel, RF gain and E4000 IF gain. The frequency control steps in 250 Hz increments. Retuning keeps the device open and starts a new reception segment with fresh synchronization and cleared slot histories. RX bandwidth changes apply at a block boundary for live and raw IQ sources. Arrow controls apply immediately and typed values apply on confirmation. Source and device selection are locked during analysis.
+
+The **Both** audio option plays TS1 on the left channel and TS2 on the right, with silence on either channel when its slot has no decoded audio. It requires a stereo-capable output. **Both - Downmix** averages the two slot signals and plays the mix on both stereo channels. **Auto**, **TS1** and **TS2** decode a single slot and play the same signal on both stereo channels. A mono-only device can play the downmix or single-slot signal through its single channel. Audio uses the Qt Multimedia default output and prefers 8 kHz stereo PCM. For other device formats it repeats or drops frames and maps them to the output channels. A bounded audio buffer decouples playback from DSP, allowing analysis to continue during slow output or device changes.
+
+### Measurements and plots
+
+- **Channel spectrum** shows power integrated within ±6.25 kHz and the measured carrier offset relative to the receiver. Wideband IQ also enables OBW99 within ±10 kHz, lower and upper adjacent-channel power (ACP), and noise-corrected out-of-channel power.
+- **Waterfall** shows recent signal history, including pauses. The color scale uses the same palette and gamma as the waterfall, with labeled 10 dB ticks. Hovering over populated history shows the mean power spectral density in a 10 × 10 screen-pixel area. The measurement clips at the edges, averages in linear power before converting to dBFS/Hz, and places a marker on the color scale.
+- **4FSK eye diagram and decision-level histogram** show the four fitted symbol levels as horizontal and vertical lines, respectively. The inner deviation uses dashed yellow lines and the outer deviation uses solid pink lines. The guides follow the current smoothed estimates and the selected centering. Hovering over the plots shows the frequency deviation in Hz from the vertical eye position or the horizontal histogram position.
+- **Modulation and slot status** show carrier offset, inner and outer deviation, RMS decision error and the last heard talkgroup and source ID for each slot. The displayed carrier offset and deviation average the last 64 valid fits.
+
+### Receiver and display settings
+
+On Linux the GUI stores settings in `~/.config/dmr-analyzer/receiver.ini`, or under `$XDG_CONFIG_HOME/dmr-analyzer/` when set. The file also stores control values and window geometry. The SDR section is initialized on the first live or raw reception and read on each **Start**. The display section is read when the application opens.
+
+```ini
+[sdr]
+sample_rate=256000
+tuner_offset_hz=96000
+frequency_correction_ppm=0
+
+[display]
+noise_floor_dbfs_hz=-110
+histogram_max_count=50
+deviation_half_range_hz=4000
+eye_trace_count=200
+```
+
+The tuner offset keeps receiver DC away from the channel. Frequency correction is a signed integer in ppm and applies to the SDR hardware during live reception. Channel-filtered files always use 64 kS/s.
+
+The display noise floor sets the lower limit for both the spectrum and waterfall. It accepts integer values from −300 to −51 dBFS/Hz. The spectrum upper limit tracks the strongest visible bin with 8 dB of headroom, a minimum 10 dB span and a ceiling of 0 dBFS/Hz. The waterfall upper limit is fixed at −50 dBFS/Hz. The histogram maximum is the number of symbols per bin at the top of the plot. The deviation half-range sets the positive and negative axis limits for both the eye and histogram. The eye overlays up to `eye_trace_count` recent valid traces. Values from 1 to 2000 are accepted. Missing or invalid values use the default of 200.
+
+### Interface language
+
+English is the source language. Qt loads the embedded German translation at startup for a German system locale. To select German for one launch:
+
+```sh
+LC_ALL=de_DE.UTF-8 build/dmr_analyzer
+```
+
+Edit [the German catalog](gui/i18n/dmr_analyzer_de.ts) in Qt Linguist. After changing source strings, update the catalog with Qt's `lupdate`:
+
+```sh
+lupdate gui -source-language en -target-language de -locations none -ts gui/i18n/dmr_analyzer_de.ts
+```
+
+Both GUI builds compile the catalog with `lrelease` and embed it as a Qt resource.
+
+## Optional audio decoders
+
+The GUI checks for a compatible plugin when reception starts. Stop and start
+reception after installing one. With no compatible plugin, the GUI shows
+**No audio decoder installed** and continues to report measurements and slot
+metadata. The CLI loads a plugin only when `--wav` is requested. It reports
+an error if no compatible plugin is available.
+
+On Linux, build the optional mbelib plugin locally with Git and a C compiler:
+
+```sh
+tools/build-mbelib-plugin.sh
+```
+
+Like [OnAir's local codec build](https://on-air.dev/docs/codecs/), the script
+fetches upstream source and compiles it on the user's machine. It uses a pinned
+mbelib revision and installs the plugin and notices for the current user.
+Read the [upstream patent notice](https://github.com/szechyjs/mbelib#readme)
+before building or using it. The analyzer and its AppImage workflow neither
+run the script nor package the plugin.
+
+The loader searches for `dmr-audio-*.so` under
+`$XDG_DATA_HOME/dmr-analyzer/decoders` (usually
+`~/.local/share/dmr-analyzer/decoders`). Set `DMR_AUDIO_DECODER_DIR` to an
+absolute path to override it for both the loader and installer. The script also
+accepts an absolute destination as its argument. Only put trusted plugins in
+that directory, since they run inside the analyzer process.
+
+The [versioned C interface](include/dmr/audio_decoder_plugin.h) lets plugins
+accept frame formats by identifier and return signed 16-bit mono PCM. It uses
+separate plugin state for independent streams. The analyzer currently requests
+`dmr.voice.channel-frame.v1`, a 9-byte, 72-bit voice frame in DMR air order,
+packed most-significant bit first. For each frame it expects 160 samples at
+8 kHz. The host checks shared objects in filename order and uses the first one
+whose ABI and format match.
+
+## CLI analysis exports
+
+### Link Control and Last Heard
+
+The core tracks both timeslots independently of audio selection. It validates Full Link Control from Voice LC Headers and Terminators using the Golay slot type, BPTC(196,96) and masked Reed–Solomon check bytes. Embedded LC supports joining a call already in progress. Fragments B through E must be 2,880 samples apart in the same slot and pass row, column and five-bit checksum checks.
+
+`--slot-states FILE.csv` records the first event and subsequent changes when the state is sampled at event positions and at EOF. The columns `ts1_state,ts1_tg,ts1_source` and `ts2_state,ts2_tg,ts2_source` describe each slot, with timestamps on the 48 kS/s clock. Unknown IDs are empty. An individual call updates the source ID and retains the last group talkgroup. Events without a known slot leave the IDs as they are.
+
+`dmr::SlotState::snapshot(sample)` also reports state during pauses. A slot shows **No signal** after 21,600 samples (450 ms) without a qualifying event. Its talkgroup and source ID persist for the current reception segment.
+
+### Modulation and diagnostics
+
+`--measurements DIR` enables measurement exports from verified timing symbols. The CSV symbol counter advances only when timing supplies a verified symbol.
+
+| Output | Contents |
+| --- | --- |
+| `modulation.csv` | One fit per 256-symbol window with a 64-symbol hop. Columns record symbol count, fit validity, receiver-relative carrier offset, inner and outer deviation, RMS decision residual, RMS relative to inner deviation, and smoothed display center. The outer deviation is three times the fitted inner deviation. Invalid fits retain the previous valid values, with the flag describing the current fit. |
+| `histogram.u32` | Final histogram of the latest 512 verified symbols, with 160 little-endian uint32 bins spanning −3500 to +3500 Hz. |
+| `eye.u32` | Final density of the latest 200 valid 20-sample traces, as 300 rows × 480 columns of little-endian uint32 values. The first row is +3500 Hz. |
+
+Both density exports subtract the same display center. The Qt-independent API in `src/modulation.hpp` also supports uncentered output.
+
+`--block-size 1,7,2,4093` cycles through the specified IQ block sizes. `--checkpoints DIR` writes float32 frontend intermediates and verified symbols. For raw input it also exports synchronized `channel64.cf32` and `wide64.cf32` streams.
+
+### Spectrum and waterfall
+
+`--spectrum DIR` exports the final spectral snapshot and recent history. A channel-filtered input reports the energy after filtering. For wideband measurements, use raw input or provide a second centered 64 kS/s CF32 stream with `--wide-iq WIDE.cf32`. The two files must have the same length, center frequency, time origin and sample clock. Activity detection uses the narrowband stream.
+
+| Output | Contents |
+| --- | --- |
+| `spectrum.csv` | Last published PSD over ±12.5 kHz in dBFS/Hz. The 4096-point FFT uses a Hann window, 50% overlap and a 48 kS/s sample rate. A window is active at a mean narrowband power of at least −75 dBFS. The PSD averages up to 12 active windows in linear power and publishes every second active window. With fewer than two active windows, the CSV contains only its header. |
+| `waterfall.ppm` | 512 × 235 color image with the newest row at the top. Each row represents 4096 samples at 48 kS/s (85.33 ms), for about 20 seconds of history including pauses. The CLI palette spans −100 to −50 dBFS/Hz with gamma 0.6. Empty rows use the background color. |
+| `spectrum.txt` | Input profile, window and row counts, and exclusive end positions on the 48 kS/s clock. With an active wideband spectrum it also records OBW99 within ±10 kHz, ACP, noise-corrected out-of-channel power, channel power, noise density and the `floor_limited` flag. Noise density is estimated from FFT bins 20.5–22 kHz from center. |
+
+The spectrum implementation in `src/spectrum.hpp` retains up to 235 waterfall rows. `row_by_age(0)` returns the newest row and `rows` counts all generated rows.
+
+## DSP pipeline
+
+The FM discriminator converts the phase difference between successive IQ samples to frequency in Hz. FM and squared magnitude use the same 3:4 polyphase resampler with coefficients from the GNU Radio 3.10.12 reference. The 48 kS/s receive RRC filter has 101 taps and a roll-off of 0.2. Power is delayed by 50 samples to match it. `--rrc-bypass` skips both the RRC filter and the power delay. Timing and the voice decoder receive the common valid segment of the two paths. File input ends without IQ padding.
+
+GUI live reception and replay use the same parallel pipeline. The USB reader runs as `dmr-usb` during live reception. The two symmetric RF filters use separate I/Q buffers and eight partial sums. On GCC/x86-64 Linux, the frontend selects an AVX2 implementation at runtime when supported.
+
+| Thread | Work |
+| --- | --- |
+| `dmr-rf` | Read input, convert CU8, mix to baseband, and filter raw IQ to the two 64 kS/s streams. |
+| `dmr-channel` | Resample IQ, compute spectrum and waterfall, demodulate FM and apply the symbol matched filter. |
+| `dmr-timing` | Detect bursts, synchronize, recover symbol timing and collect eye traces and modulation fits. |
+| `dmr-voice` | Decode voice, maintain slot state and deliver PCM. |
+| `dmr-plots` | Prepare histogram and eye density, and render the waterfall and eye pixel buffers. |
+
+DSP stages consume blocks in reception order. Each handoff queues up to four waiting blocks and applies backpressure when full. Approximately every 80 ms of signal time, measurements from the same block are assembled into a display job with the complete waterfall history. The plot worker keeps at most one waiting job, replacing it with a newer one if needed. Qt paints the axes, curves and immutable image buffers from the latest completed snapshot. At EOF the stages drain and the final snapshot is published. Use `top -H -p "$(pidof -s dmr_analyzer)"` to see per-thread CPU usage.
+
+## Tests and reference data
+
+The basic C++ tests run without an IQ capture. The extended suite uses the unpacked `DMR_Referenz_M12_5` package and requires Python 3 and NumPy.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDMR_BUILD_GUI=ON \
+  -DDMR_REFERENCE_DIR="$PWD/../DMR_Referenz_M12_5"
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+For the CLI and Qt-independent session tests with GNU Make, run `make -j test DMR_REFERENCE_DIR="$PWD/../DMR_Referenz_M12_5"`.
+
+The reference suite runs without a decoder by default. To include PCM and
+the Qt-independent GUI session audio tests, install the plugin and configure
+CMake with `-DDMR_REFERENCE_AUDIO=ON`, or pass `DMR_REFERENCE_AUDIO=1` to
+GNU Make.
+
+- The reference replay compares FM at 64 and 48 kS/s, RRC output and verified symbols with an absolute tolerance of 0.03 Hz, linear power with a tolerance of 3 × 10⁻⁹, all 322 slot events, and Last Heard timestamps and fields. It also checks modulation and spectrum exports, including a synthetic synchronized wideband input.
+- The voice reference yields 84 TS2 voice bursts. With audio testing enabled, PCM correlation with the historical reference must reach 0.90 at an offset of 41,058 PCM samples. Changing the input block sizes must produce bit-identical TS2 PCM, and all TS1 PCM samples must be zero for this capture.
+- The `slot_state` test covers separate call data for each slot, late entry through Embedded LC, individual calls, timeouts, error correction and rejection of invalid or incomplete LC.
+- Raw frontend tests cover frequency translation, branch alignment and DC rejection at both rates. The reference suite compares against NumPy convolution, varies block boundaries, checks both raw formats, and decodes a synthesized raw stream with DC and an adjacent carrier.
+- The live-input fixture replays stored data through the USB callback and checks device selection, both rates, gains, replay parity, interruption, overrun and device loss.
+- With audio testing enabled, `gui_session` tests real-time replay, PCM parity with the CLI, switching slots mid-call and restart without Qt. The optional `qt_replay` test opens the GUI on the Qt offscreen platform and checks the slot display, controls and end-of-file behavior.

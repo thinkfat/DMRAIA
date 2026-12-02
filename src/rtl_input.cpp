@@ -1,0 +1,192 @@
+#include "rtl_input.hpp"
+#include <pthread.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <cstring>
+#include <dlfcn.h>
+#include <iostream>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+namespace dmr {
+namespace {
+struct rtlsdr_dev;
+using Dev=rtlsdr_dev*;
+using Callback=void(*)(unsigned char*,uint32_t,void*);
+struct Library {
+    void* handle=dlopen("librtlsdr.so.0",RTLD_NOW|RTLD_LOCAL);
+    Library() {
+        if (!handle) handle=dlopen("librtlsdr.so.2",RTLD_NOW|RTLD_LOCAL);
+        if (!handle) throw std::runtime_error(dlerror());
+    }
+    ~Library() {dlclose(handle);}
+    template<class T> T load(const char* name) {
+        auto ptr=dlsym(handle,name);
+        if (!ptr) throw std::runtime_error(std::string("Missing librtlsdr function: ")+name);
+        return reinterpret_cast<T>(ptr);
+    }
+};
+struct Api {
+    Library lib;
+    decltype(auto) count() {return lib.load<uint32_t(*)()>("rtlsdr_get_device_count")();}
+    const char* name(unsigned i) {return lib.load<const char*(*)(uint32_t)>("rtlsdr_get_device_name")(i);}
+};
+void checked(int status,const char* action) {
+    if (status) throw std::runtime_error(std::string(action)+" failed ("+std::to_string(status)+")");
+}
+}
+void RtlInput::list() {
+    Api api;
+    auto count=api.count();
+    if (!count) std::cout<<"No RTL-SDR devices found\n";
+    for (unsigned i=0;i<count;++i) std::cout<<i<<"  "<<api.name(i)<<"\n";
+}
+struct RtlInput::Impl {
+    Api api;
+    using Close=int(*)(Dev);
+    std::unique_ptr<rtlsdr_dev,Close> dev{nullptr,api.lib.load<Close>("rtlsdr_close")};
+    using Async=int(*)(Dev,Callback,void*,uint32_t,uint32_t);
+    Async async=api.lib.load<Async>("rtlsdr_read_async");
+    int (*cancel)(Dev)=api.lib.load<int(*)(Dev)>("rtlsdr_cancel_async");
+    static constexpr size_t transfer=16384, capacity=64*transfer;
+    std::vector<unsigned char> queue=std::vector<unsigned char>(capacity);
+    size_t head=0,used=0,peak=0;
+    uint64_t lost=0;
+    bool stopping=false,finished=false;
+    const char* fault=nullptr;
+    int usb_status=0;
+    std::mutex mx;
+    std::condition_variable cv;
+    std::thread worker;
+    template<class T> void setting(const char* symbol,T value) {
+        checked(api.lib.load<int(*)(Dev,T)>(symbol)(dev.get(),value),symbol);
+    }
+    std::vector<int> values;
+    int type=0;
+    int set_gain(int requested) {
+        int gain=*std::min_element(values.begin(),values.end(),[&](int a,int b){
+            return std::abs(a-requested)<std::abs(b-requested);});
+        setting("rtlsdr_set_tuner_gain",gain);
+        return gain;
+    }
+    int set_if_gain(std::optional<int> db) {
+        if (db && type!=1) throw std::runtime_error("--if-gain-db requires an E4000 tuner");
+        int if_total=0;
+        if (type==1) {
+            constexpr int low[]={-3,0,0,0,3,3},high[]={6,9,9,2,15,15},step[]={9,3,3,1,3,3};
+            if_total=3;
+            auto apply=api.lib.load<int(*)(Dev,int,int)>("rtlsdr_set_tuner_if_gain");
+            for (int i=5;i>=0;--i) {
+                int best=low[i],target=db.value_or(20)-if_total+low[i];
+                for (int g=low[i];g<=high[i];g+=step[i])
+                    if (std::abs(target-g)<std::abs(target-best)) best=g;
+                checked(apply(dev.get(),i+1,10*best),"rtlsdr_set_tuner_if_gain");
+                if_total+=best-low[i];
+            }
+        }
+        return if_total;
+    }
+    explicit Impl(const RtlSettings& s) {
+        if (s.index>=api.count()) throw std::runtime_error("RTL-SDR index unavailable");
+        Dev handle=nullptr;
+        checked(api.lib.load<int(*)(Dev*,uint32_t)>("rtlsdr_open")(&handle,s.index),"rtlsdr_open");
+        dev.reset(handle);
+        int64_t tuner=int64_t(s.channel)+s.offset;
+        if (tuner<=0 || tuner>UINT32_MAX) throw std::runtime_error("Invalid tuner frequency");
+        setting("rtlsdr_set_sample_rate",uint32_t(s.rate));
+        if (s.ppm) setting("rtlsdr_set_freq_correction",s.ppm);
+        setting("rtlsdr_set_center_freq",uint32_t(tuner));
+        setting("rtlsdr_set_agc_mode",0);
+        setting("rtlsdr_set_tuner_gain_mode",1);
+        auto gains=api.lib.load<int(*)(Dev,int*)>("rtlsdr_get_tuner_gains");
+        int n=gains(handle,nullptr);
+        if (n<=0) throw std::runtime_error("Cannot enumerate tuner gains");
+        values.resize(n);
+        if (gains(handle,values.data())!=n) throw std::runtime_error("Tuner gain list changed");
+        type=api.lib.load<int(*)(Dev)>("rtlsdr_get_tuner_type")(handle);
+        int gain=set_gain(s.gain_tenths);
+        int if_total=set_if_gain(s.if_db);
+        checked(api.lib.load<int(*)(Dev)>("rtlsdr_reset_buffer")(handle),"rtlsdr_reset_buffer");
+        std::cerr<<"RTL "<<s.index<<" "<<api.name(s.index)<<" channel_hz="<<s.channel<<" tuner_hz="<<tuner
+                 <<" ppm="<<s.ppm<<" offset_hz="<<s.offset<<" rate="<<s.rate<<" format=cu8 gain_db="<<gain/10.;
+        if (type==1) std::cerr<<" if_db="<<if_total;
+        std::cerr<<"\n";
+        start_stream();
+    }
+    void start_stream() {
+        worker=std::thread([this]{
+            pthread_setname_np(pthread_self(),"dmr-usb");
+            int result=async(dev.get(),callback,this,16,transfer);
+            std::lock_guard<std::mutex> lock(mx);
+            usb_status=result;
+            if (!stopping && !fault) fault="USB reception ended unexpectedly";
+            finished=true; cv.notify_all();
+        });
+    }
+    static void callback(unsigned char* data,uint32_t n,void* context) {
+        auto& self=*static_cast<Impl*>(context);
+        std::lock_guard<std::mutex> lock(self.mx);
+        if (self.stopping) return;
+        if (self.fault || n%2 || n>capacity-self.used) {
+            self.lost+=n/2;
+            if (!self.fault) self.fault=n%2 ? "Incomplete USB IQ pair" : "RTL input queue overrun";
+        } else {
+            size_t tail=(self.head+self.used)%capacity;
+            size_t first=std::min<size_t>(n,capacity-tail);
+            std::memcpy(self.queue.data()+tail,data,first);
+            std::memcpy(self.queue.data(),data+first,n-first);
+            self.used+=n; self.peak=std::max(self.peak,self.used);
+        }
+        self.cv.notify_one();
+    }
+    void stop() {
+        if (!worker.joinable()) return;
+        std::unique_lock<std::mutex> lock(mx);
+        stopping=true;
+        while (!finished) {
+            lock.unlock(); cancel(dev.get()); lock.lock();
+            cv.wait_for(lock,std::chrono::milliseconds(20),[&]{return finished;});
+        }
+        lock.unlock(); worker.join();
+    }
+    ~Impl() {stop();}
+};
+RtlInput::RtlInput(const RtlSettings& s):impl(std::make_unique<Impl>(s)) {}
+RtlInput::~RtlInput()=default;
+void RtlInput::stop() {impl->stop();}
+size_t RtlInput::read(unsigned char* dest,size_t capacity) {
+    auto& s=*impl;
+    std::unique_lock<std::mutex> lock(s.mx);
+    s.cv.wait_for(lock,std::chrono::milliseconds(100),[&]{return s.used || s.finished || s.fault;});
+    if (!s.used && s.fault) throw std::runtime_error(std::string(s.fault)+" (USB status "+std::to_string(s.usb_status)+")");
+    size_t n=std::min(capacity,s.used),first=std::min(n,s.capacity-s.head);
+    std::memcpy(dest,s.queue.data()+s.head,first); std::memcpy(dest+first,s.queue.data(),n-first);
+    s.head=(s.head+n)%s.capacity; s.used-=n;
+    return n;
+}
+bool RtlInput::has_if_gain() const {return impl->type==1;}
+void RtlInput::set_gain(int value) {impl->set_gain(value);}
+void RtlInput::set_if_gain(std::optional<int> value) {impl->set_if_gain(value);}
+void RtlInput::retune(uint32_t channel,int offset) {
+    auto& s=*impl;
+    const int64_t hz=int64_t(channel)+offset;
+    if(hz<=0 || hz>UINT32_MAX) throw std::runtime_error("Invalid tuner frequency");
+    s.stop();
+    if(s.fault) throw std::runtime_error(s.fault);
+    s.setting("rtlsdr_set_center_freq",uint32_t(hz));
+    checked(s.api.lib.load<int(*)(Dev)>("rtlsdr_reset_buffer")(s.dev.get()),"rtlsdr_reset_buffer");
+    s.head=s.used=0;
+    s.stopping=s.finished=false;
+    s.start_stream();
+}
+void RtlInput::report() const {
+    std::lock_guard<std::mutex> lock(impl->mx);
+    std::cerr<<"queue_peak_pairs="<<impl->peak/2<<" queue_capacity_pairs="<<impl->capacity/2
+             <<" dropped_pairs="<<impl->lost<<"\n";
+}
+}

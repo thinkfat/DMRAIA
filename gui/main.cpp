@@ -1,0 +1,16 @@
+#include "window.hpp"
+#include <QLibraryInfo>
+#include <QTranslator>
+
+int main(int argc,char** argv) {
+    QApplication app(argc,argv);
+    const auto locale=QLocale::system();
+    QTranslator qt,analyzer;
+    if(analyzer.load(locale,"dmr_analyzer","_",":/i18n")){
+        if(qt.load(locale,"qtbase","_",QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+            app.installTranslator(&qt);
+        app.installTranslator(&analyzer);
+    }
+    Window window(app.arguments().value(1));window.show();
+    return app.exec();
+}

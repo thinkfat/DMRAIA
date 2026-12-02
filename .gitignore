@@ -1,0 +1,5 @@
+/.git-local/
+/build/
+/build-make/
+/aufnahme.cu8
+__pycache__/

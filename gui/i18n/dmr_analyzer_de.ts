@@ -1,0 +1,384 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="de" sourcelanguage="en">
+    <context>
+        <name>Playback</name>
+        <message>
+            <source>No audio output</source>
+            <translation>Kein Audioausgang</translation>
+        </message>
+        <message>
+            <source>Audio format unavailable</source>
+            <translation>Audioformat nicht verfügbar</translation>
+        </message>
+        <message>
+            <source>Stereo audio output unavailable</source>
+            <translation>Stereo-Audioausgabe nicht verfügbar</translation>
+        </message>
+        <message>
+            <source>Audio output unavailable</source>
+            <translation>Audioausgang nicht verfügbar</translation>
+        </message>
+        <message>
+            <source>Audio output stopped</source>
+            <translation>Audioausgabe gestoppt</translation>
+        </message>
+        <message>
+            <source>Unsupported audio format</source>
+            <translation>Audioformat nicht unterstützt</translation>
+        </message>
+        <message>
+            <source>Audio write error</source>
+            <translation>Audio-Schreibfehler</translation>
+        </message>
+    </context>
+    <context>
+        <name>Plots</name>
+        <message>
+            <source>Channel power (±%L1 kHz)   —</source>
+            <translation>Kanalleistung (±%L1 kHz)   —</translation>
+        </message>
+        <message>
+            <source>Channel power (±%L1 kHz)  %L2 dBFS</source>
+            <translation>Kanalleistung (±%L1 kHz)  %L2 dBFS</translation>
+        </message>
+        <message>
+            <source>    Δf (RX)  %L1 Hz</source>
+            <translation>    Δf (RX)  %L1 Hz</translation>
+        </message>
+        <message>
+            <source>
+OBW99 (±10 kHz)  %L1 kHz    ACP lower / upper  %L2 / %L3 dBc
+Out-of-channel power (noise-corrected)  %L4 dBc%5</source>
+            <translation>
+OBW99 (±10 kHz)  %L1 kHz    ACP unten / oben  %L2 / %L3 dBc
+Außerkanalleistung (rauschkorrigiert)  %L4 dBc%5</translation>
+        </message>
+        <message>
+            <source>    [ACP near noise floor]</source>
+            <translation>    [ACP nahe Rauschgrenze]</translation>
+        </message>
+        <message>
+            <source>Channel spectrum · dBFS/Hz</source>
+            <translation>Kanalspektrum · dBFS/Hz</translation>
+        </message>
+        <message>
+            <source>Channel offset (kHz)</source>
+            <translation>Kanalversatz (kHz)</translation>
+        </message>
+        <message>
+            <source>Waterfall</source>
+            <translation>Wasserfall</translation>
+        </message>
+        <message>
+            <source>4FSK eye diagram · Hz</source>
+            <translation>4FSK-Auge · Hz</translation>
+        </message>
+        <message>
+            <source>Time (ms)</source>
+            <translation>Zeit (ms)</translation>
+        </message>
+        <message>
+            <source>Decision levels · Count</source>
+            <translation>Entscheidungspegel · Anzahl</translation>
+        </message>
+        <message>
+            <source>Frequency deviation (kHz)</source>
+            <translation>Frequenzhub (kHz)</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReceiverConfig</name>
+        <message>
+            <source>%1 – invalid value for %2</source>
+            <translation>%1 – ungültiger Wert für %2</translation>
+        </message>
+        <message>
+            <source>Check the receiver configuration: %1</source>
+            <translation>Empfangskonfiguration prüfen: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>Session</name>
+        <message>
+            <source>Ready</source>
+            <translation>Bereit</translation>
+        </message>
+        <message>
+            <source>Starting reception</source>
+            <translation>Empfang startet</translation>
+        </message>
+        <message>
+            <source>Stopped</source>
+            <translation>Gestoppt</translation>
+        </message>
+        <message>
+            <source>End of file</source>
+            <translation>Dateiende</translation>
+        </message>
+        <message>
+            <source>Live</source>
+            <translation>Live</translation>
+        </message>
+        <message>
+            <source>Replay</source>
+            <translation>Wiedergabe</translation>
+        </message>
+        <message>
+            <source>Invalid RTL-SDR profile</source>
+            <translation>Ungültiges RTL-SDR-Profil</translation>
+        </message>
+        <message>
+            <source>Could not open IQ file</source>
+            <translation>IQ-Datei konnte nicht geöffnet werden</translation>
+        </message>
+        <message>
+            <source>Invalid IQ file</source>
+            <translation>Fehlerhafte IQ-Datei</translation>
+        </message>
+        <message>
+            <source>--if-gain-db requires an E4000 tuner</source>
+            <translation>--if-gain-db erfordert einen E4000-Tuner</translation>
+        </message>
+        <message>
+            <source>RTL-SDR index unavailable</source>
+            <translation>RTL-SDR-Geräteindex nicht verfügbar</translation>
+        </message>
+        <message>
+            <source>Invalid tuner frequency</source>
+            <translation>Ungültige Tunerfrequenz</translation>
+        </message>
+        <message>
+            <source>Cannot enumerate tuner gains</source>
+            <translation>Tuner-Verstärkungsstufen konnten nicht ermittelt werden</translation>
+        </message>
+        <message>
+            <source>Tuner gain list changed</source>
+            <translation>Die Liste der Tuner-Verstärkungsstufen hat sich geändert</translation>
+        </message>
+        <message>
+            <source>USB reception ended unexpectedly</source>
+            <translation>USB-Empfang wurde unerwartet beendet</translation>
+        </message>
+        <message>
+            <source>Incomplete USB IQ pair</source>
+            <translation>Unvollständiges USB-IQ-Paar</translation>
+        </message>
+        <message>
+            <source>RTL input queue overrun</source>
+            <translation>Überlauf des RTL-Eingangspuffers</translation>
+        </message>
+        <message>
+            <source>Raw rate must be 256000 or 1024000</source>
+            <translation>Die Rohdatenrate muss 256000 oder 1024000 betragen</translation>
+        </message>
+        <message>
+            <source>Channel and wide analysis band must fit inside raw Nyquist interval</source>
+            <translation>Kanal und Breitband-Analysebereich müssen innerhalb des Nyquist-Intervalls der Rohdaten liegen</translation>
+        </message>
+        <message>
+            <source>Channel bandwidth must be 6000..16000 Hz</source>
+            <translation>Die Kanalbandbreite muss 6000 bis 16000 Hz betragen</translation>
+        </message>
+        <message>
+            <source>%1 (USB status %2)</source>
+            <translation>%1 (USB-Status %2)</translation>
+        </message>
+        <message>
+            <source>%1 failed (%2)</source>
+            <translation>%1 fehlgeschlagen (%2)</translation>
+        </message>
+        <message>
+            <source>Missing librtlsdr function: %1</source>
+            <translation>Fehlende librtlsdr-Funktion: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>SlotState</name>
+        <message>
+            <source>No signal</source>
+            <translation>Kein Signal</translation>
+        </message>
+        <message>
+            <source>Voice</source>
+            <translation>Sprache</translation>
+        </message>
+        <message>
+            <source>Data</source>
+            <translation>Daten</translation>
+        </message>
+        <message>
+            <source>Call setup</source>
+            <translation>Rufaufbau</translation>
+        </message>
+        <message>
+            <source>Call ended</source>
+            <translation>Ruf beendet</translation>
+        </message>
+        <message>
+            <source>Idle</source>
+            <translation>Leerlauf</translation>
+        </message>
+    </context>
+    <context>
+        <name>Window</name>
+        <message>
+            <source>Start</source>
+            <translation>Start</translation>
+        </message>
+        <message>
+            <source>Center eye diagram and histogram</source>
+            <translation>Eye und Histogramm zentrieren</translation>
+        </message>
+        <message>
+            <source>Show eye diagram</source>
+            <translation>Eye anzeigen</translation>
+        </message>
+        <message>
+            <source>Track decision levels</source>
+            <translation>Entscheidungspegel nachführen</translation>
+        </message>
+        <message>
+            <source>Audio</source>
+            <translation>Ton</translation>
+        </message>
+        <message>
+            <source>Open IQ file</source>
+            <translation>IQ-Datei öffnen</translation>
+        </message>
+        <message>
+            <source>Invalid tuner offset in the recording metadata file</source>
+            <translation>Ungültiger Versatz in der Aufnahmebegleitdatei</translation>
+        </message>
+        <message>
+            <source>Invalid sample rate in the recording metadata file</source>
+            <translation>Ungültige Rohdatenrate in der Aufnahmebegleitdatei</translation>
+        </message>
+        <message>
+            <source>Reception</source>
+            <translation>Empfang</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>Stopp</translation>
+        </message>
+        <message>
+            <source>Muted</source>
+            <translation>Stumm</translation>
+        </message>
+        <message>
+            <source>No audio decoder installed</source>
+            <translation>Kein Audiodecoder installiert</translation>
+        </message>
+        <message>
+            <source>%1  ·  %L2 s
+Sync %3  ·  Correlation %L4</source>
+            <translation>%1  ·  %L2 s
+Sync %3  ·  Korrelation %L4</translation>
+        </message>
+        <message>
+            <source>Sync locked · measuring</source>
+            <translation>Synchronisiert · Messung läuft</translation>
+        </message>
+        <message>
+            <source>Sync locked</source>
+            <translation>Synchronisiert</translation>
+        </message>
+        <message>
+            <source>Searching</source>
+            <translation>Suche</translation>
+        </message>
+        <message>
+            <source>
+
+Carrier offset  %L1 Hz
+Inner / outer deviation  %L2 / %L3 Hz
+RMS  %L4 Hz  ·  relative %L5%6</source>
+            <translation>
+
+Trägerversatz  %L1 Hz
+Innerer / äußerer Hub  %L2 / %L3 Hz
+RMS  %L4 Hz  ·  relativ %L5%6</translation>
+        </message>
+        <message>
+            <source>  (held)</source>
+            <translation>  (gehalten)</translation>
+        </message>
+        <message>
+            <source>
+Channel SNR  %L1 dB</source>
+            <translation>
+Kanal-SNR  %L1 dB</translation>
+        </message>
+        <message>
+            <source>TS%1   %2
+TG  %3     Source ID  %4</source>
+            <translation>TS%1   %2
+TG  %3     Quell-ID  %4</translation>
+        </message>
+        <message>
+            <source>DMR Air Interface Analyzer</source>
+            <translation>DMR-Funkschnittstellenanalysator</translation>
+        </message>
+        <message>
+            <source>Channel IQ file · 64 kS/s cf32</source>
+            <translation>Kanaldatei · 64 kS/s cf32</translation>
+        </message>
+        <message>
+            <source>Raw IQ file · cu8</source>
+            <translation>Rohdatei · cu8</translation>
+        </message>
+        <message>
+            <source>Raw IQ file · cf32</source>
+            <translation>Rohdatei · cf32</translation>
+        </message>
+        <message>
+            <source>Source</source>
+            <translation>Quelle</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation>Datei</translation>
+        </message>
+        <message>
+            <source>RTL device index</source>
+            <translation>RTL-Geräteindex</translation>
+        </message>
+        <message>
+            <source>Channel (MHz)</source>
+            <translation>Kanal (MHz)</translation>
+        </message>
+        <message>
+            <source>RX bandwidth (Hz)</source>
+            <translation>RX-Breite (Hz)</translation>
+        </message>
+        <message>
+            <source>RF gain (dB)</source>
+            <translation>RF-Gain (dB)</translation>
+        </message>
+        <message>
+            <source>Device default</source>
+            <translation>Gerätevorgabe</translation>
+        </message>
+        <message>
+            <source>E4000 IF (dB)</source>
+            <translation>E4000 IF (dB)</translation>
+        </message>
+        <message>
+            <source>Trigger threshold (dBFS)</source>
+            <translation>Triggerschwelle (dBFS)</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>Auto</translation>
+        </message>
+        <message>
+            <source>Both</source>
+            <translation>Beide</translation>
+        </message>
+        <message>
+            <source>Both - Downmix</source>
+            <translation>Beide – Downmix</translation>
+        </message>
+    </context>
+</TS>

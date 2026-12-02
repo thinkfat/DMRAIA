@@ -1,0 +1,130 @@
+#include "../gui/session.hpp"
+#include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+
+using namespace std::chrono_literals;
+void require(bool ok,const char* why) {if(!ok) throw std::runtime_error(why);}
+int main(int argc,char** argv) {
+    if(argc==2 && std::string(argv[1])=="--live-controls"){
+        dmr::InputProfile p;
+        p.live=p.cu8=true;p.rate=p.rtl.rate;p.rtl.channel=438312500;
+        dmr::Session s;s.start(p);
+        auto wait=[&](auto condition){
+            auto deadline=std::chrono::steady_clock::now()+5s;
+            while(s.running() && std::chrono::steady_clock::now()<deadline){
+                auto f=s.snapshot();
+                if(f && condition(*f))return f->samples;
+                std::this_thread::sleep_for(2ms);
+            }
+            throw std::runtime_error("Live control test: "+s.state());
+        };
+        wait([](const auto& f){return f.samples>20000;});
+        s.bandwidth=10000;s.threshold=-65;s.rf_gain=250;s.if_gain=30;
+        auto previous=wait([](const auto& f){return f.samples>80000;});
+        s.frequency=438325000;
+        wait([&](const auto& f){return f.samples>0 && f.samples<previous;});
+        s.stop();
+        require(s.state()=="Stopped","Stop after live retune");
+        return 0;
+    }
+    if(argc!=3 && argc!=4) return 2;
+    dmr::InputProfile p;p.file=argv[1];
+    if(argc==4){
+        p.rate=std::stoi(argv[3]);
+        p.cu8=true;
+        p.rtl.offset=96000;
+    }
+    dmr::Session session;
+    std::vector<int16_t> pcm;
+    int updates=0;uint64_t pos=0;
+    std::shared_ptr<const dmr::DisplayFrame> held;
+    std::vector<uint32_t> previous_water;
+    bool delayed_gui_checked=false;
+    session.start(p);
+    while(session.running()){
+        int16_t block[1024];size_t n=session.take_audio(block,1024);
+        pcm.insert(pcm.end(),block,block+n);
+        // A GUI stall must not stop PCM production or mutate a displayed image.
+        if(held && !delayed_gui_checked && pcm.size()<50000) {
+            std::this_thread::sleep_for(10ms);
+            continue;
+        }
+        auto frame=session.snapshot();
+        if(held && !delayed_gui_checked) {
+            require(frame && frame->samples>held->samples+48000,"Display did not catch up");
+            require(held->water_pixels==previous_water,"Snapshot mutated during painting");
+            delayed_gui_checked=true;
+        }
+        if(!held && frame && frame->samples>=180000){
+            held=frame;previous_water=frame->water_pixels;
+        }
+        if(frame && pos!=frame->samples){pos=frame->samples;++updates;}
+        std::this_thread::sleep_for(10ms);
+    }
+    for(;;){int16_t block[1024];size_t n=session.take_audio(block,1024);
+        if(!n)break;
+        pcm.insert(pcm.end(),block,block+n);
+    }
+    auto end=session.snapshot();
+    require(session.state()=="End of file" && end,"Replay did not finish");
+    require(delayed_gui_checked && updates>120 && end->water_rows==231 && end->water_pixels.size()==231*512 && end->eye_pixels.size()==480*300,"Display updates");
+    require(end->samples==949379 && end->bursts==84,"Timing or voice");
+    require(end->lanes[1].source==2636678 && end->lanes[1].tg==9 && !end->lanes[0].tg,"Last heard");
+    std::ifstream reference(argv[2],std::ios::binary|std::ios::ate);
+    require(reference && reference.tellg()==std::streamoff(44+2*pcm.size()),"PCM length");
+    reference.seekg(44);
+    std::vector<int16_t> expected(pcm.size());
+    reference.read(reinterpret_cast<char*>(expected.data()),expected.size()*2);
+    require(reference && expected==pcm,"GUI worker PCM differs from reference");
+    session.start(p);
+    session.selection=1;
+    std::this_thread::sleep_for(250ms);
+    require(session.snapshot() && !session.snapshot()->lanes[1].tg,"Replay restart carried last heard");
+    // While TS2 is carrying speech, switch from the silent slot to TS2, then back.
+    auto wait_sample=[&](uint64_t sample){
+        while(session.running()){
+            auto f=session.snapshot();
+            if(f && f->samples>=sample)return;
+            std::this_thread::sleep_for(10ms);
+        }
+        throw std::runtime_error("Premature EOF");
+    };
+    auto audible=[&]{
+        int16_t block[2048];size_t n=session.take_audio(block,2048);
+        require(n>0,"Empty audio queue");
+        return std::any_of(block,block+n,[](auto x){return x!=0;});
+    };
+    wait_sample(300000);
+    require(!audible(),"TS1 not silent");
+    session.selection=2;
+    wait_sample(332000);
+    require(audible(),"TS2 selection did not unmute speech");
+    session.selection=1;
+    wait_sample(350000);
+    require(!audible(),"Old TS2 PCM after slot change");
+    session.selection=DMR_VOICE_BOTH;
+    wait_sample(365000);
+    auto check_stereo=[&]{
+        int16_t stereo[2*2048];
+        require(session.take_audio(stereo,2048)==0,"Stereo queue was read as mono");
+        const auto stereo_frames=session.take_audio(stereo,2048,2);
+        bool right_audible=false;
+        for(size_t i=0;i<stereo_frames;++i){
+            require(stereo[2*i]==0,"Silent TS1 appeared on the left channel");
+            right_audible|=stereo[2*i+1]!=0;
+        }
+        require(right_audible,"TS2 missing from the right channel");
+    };
+    check_stereo();
+    session.selection=dmr::Session::both_downmix;
+    wait_sample(380000);
+    check_stereo();
+    session.selection=1;
+    wait_sample(395000);
+    require(!audible(),"Old stereo PCM after returning to mono");
+    session.stop();
+    std::cout<<"Session: "<<updates<<" snapshots, 84 TS2 bursts, PCM identical, restart OK\n";
+}

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DMR Air Interface Analyzer
+Comment=Analyze DMR signals from RTL-SDR or IQ files
+Exec=dmr_analyzer
+Icon=dmr-analyzer
+Terminal=false
+Categories=AudioVideo;Audio;HamRadio;
