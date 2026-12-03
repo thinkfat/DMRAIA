@@ -294,9 +294,12 @@ class Window : public QWidget {
             bool individual=r.destination && r.destination->kind==dmr::DestinationKind::individual;
             auto format=individual ? tr("TS%1   %2\nIndividual to  %3     Source ID  %4")
                                    : tr("TS%1   %2\nTG  %3     Source ID  %4");
-            (i?lane2:lane1)->setText(format.arg(i+1)
+            auto text=format.arg(i+1)
                 .arg(receptionLabel(r.state)).arg(r.destination?QString::number(r.destination->id):"—")
-                .arg(r.source?QString::number(*r.source):"—"));}
+                .arg(r.source?QString::number(*r.source):"—");
+            if(!r.talker_alias.empty())
+                text+=tr("\nTalker Alias  %1").arg(QString::fromStdString(r.talker_alias));
+            (i?lane2:lane1)->setText(text);}
     }
     template<class Widget,class Signal>
     void bind(const QString& key,Widget* widget,const char* property,Signal changed) {
@@ -353,6 +356,7 @@ public:
         column->addWidget(audioState);column->addWidget(center);column->addWidget(eye);column->addWidget(track);
         for(auto* c:{sound,eye,center})c->setChecked(true);
         for(auto* label:{state,values,lane1,lane2}){label->setWordWrap(true);column->addWidget(label);}
+        for(auto* label:{lane1,lane2}) label->setTextFormat(Qt::PlainText);
         column->addStretch();
         connect(browse,&QPushButton::clicked,this,[this]{fileSelected(QFileDialog::getOpenFileName(this,tr("Open IQ file")));});
         connect(calibrate,&QPushButton::clicked,this,&Window::calibratePower);

@@ -4,6 +4,7 @@
 namespace dmr {
 namespace {
 using Byte=uint8_t;
+constexpr int64_t slot_timeout=21600;
 // Masks over the information bits for each systematic Hamming check bit.
 constexpr unsigned row_masks[]={0x1af, 0x35e, 0x6bc, 0x4d7};
 constexpr unsigned col_masks[]={0x6b, 0xd7, 0x1af, 0x135};
@@ -111,22 +112,120 @@ bool embedded_lc(const std::array<Byte,128>& bits,Payload& bytes) {
     for (auto b:bytes) sum+=b;
     return !columns && sum%31==checksum;
 }
-void update_last_heard(SlotRow& row,const Payload& bytes,bool embedded) {
+
+bool append_character(std::string& text,unsigned cp) {
+    if (cp>0x10ffff || (cp>=0xd800 && cp<=0xdfff)) return false;
+    // Keep on-air control characters out of the slot label.
+    if (cp<32 || (cp>=127 && cp<160) || cp==0x2028 || cp==0x2029) cp=' ';
+    if (cp<0x80) text+=char(cp);
+    else {
+        const int trailing=cp<0x800 ? 1 : cp<0x10000 ? 2 : 3;
+        constexpr unsigned prefix[]={0,0xc0,0xe0,0xf0};
+        text+=char(prefix[trailing] | (cp>>(6*trailing)));
+        for (int i=trailing-1;i>=0;--i) text+=char(0x80 | (cp>>(6*i)&0x3f));
+    }
+    return true;
+}
+
+std::string alias_text(const std::array<unsigned,31>& units,int length,unsigned format) {
+    while (length && !units[length-1]) --length;
+    std::string text;
+    for (int i=0;i<length;++i) {
+        unsigned cp=units[i];
+        if (format==2 && cp>=0x80) {
+            if (cp<0xc2 || cp>0xf4) return {};
+            const int trailing=cp<0xe0 ? 1 : cp<0xf0 ? 2 : 3;
+            constexpr unsigned minimum[]={0,0x80,0x800,0x10000};
+            if (i+trailing>=length) return {};
+            cp&=0x7f>>(trailing+1);
+            for (int j=0;j<trailing;++j) {
+                const auto next=units[++i];
+                if ((next&0xc0)!=0x80) return {};
+                cp=(cp<<6)|(next&0x3f);
+            }
+            if (cp<minimum[trailing]) return {};
+        } else if (format==3 && cp>=0xd800 && cp<=0xdbff) {
+            if (++i==length || units[i]<0xdc00 || units[i]>0xdfff) return {};
+            cp=0x10000+((cp-0xd800)<<10)+(units[i]-0xdc00);
+        }
+        if (!append_character(text,cp)) return {};
+    }
+    const auto first=text.find_first_not_of(' ');
+    if (first==std::string::npos) return {};
+    return text.substr(first,text.find_last_not_of(' ')-first+1);
+}
+}
+
+void SlotState::Lane::TalkerAlias::observe(const Payload& bytes) {
+    if (bytes[0]<4 || bytes[0]>7 || bytes[1]!=0) return;
+    const unsigned packet=bytes[0]-4;
+    if (packet && !(received&1)) return;
+    std::array<Byte,7> data;
+    std::copy_n(bytes.begin()+2,data.size(),data.begin());
+    if (packet==0 && (!(received&1) || data!=packets[0])) received=0;
+    packets[packet]=data;
+    received|=1u<<packet;
+
+    const unsigned format=packets[0][0]>>6;
+    const int length=(packets[0][0]>>1)&31;
+    constexpr int unit_bits[]={7,8,8,16};
+    const int start=format==0 ? 7 : 8;
+    const int end=start+length*unit_bits[format];
+    if (!length || end>4*56) {received=0;return;}
+    const unsigned required=(1u<<((end+55)/56))-1;
+    if ((received&required)!=required) return;
+
+    std::array<unsigned,31> units{};
+    int bit=start;
+    for (int i=0;i<length;++i)
+        for (int j=0;j<unit_bits[format];++j,++bit)
+            units[i]=(units[i]<<1)|((packets[bit/56][bit%56/8]>>(7-bit%8))&1);
+    auto text=alias_text(units,length,format);
+    if (!text.empty()) pending=std::move(text);
+    received=0;
+}
+
+void SlotState::Lane::end_call() {
+    in_call=identified=false;
+    alias={};
+}
+
+void SlotState::Lane::begin_call() {
+    end_call();
+    in_call=true;
+    row.talker_alias.clear();
+}
+
+void SlotState::Lane::publish_alias() {
+    if (!identified || alias.pending.empty()) return;
+    row.talker_alias.swap(alias.pending);
+    alias.pending.clear();
+}
+
+void SlotState::Lane::update_address(const Payload& bytes,bool embedded) {
     unsigned op=embedded ? bytes[0] : bytes[0]&63;
     if ((op!=0 && op!=3) || bytes[1]!=0) return;
     unsigned dst=bytes[3]<<16 | bytes[4]<<8 | bytes[5];
     unsigned src=bytes[6]<<16 | bytes[7]<<8 | bytes[8];
     if (!dst || !src) return;
+    const auto kind=op==0 ? DestinationKind::group : DestinationKind::individual;
+    if ((identified || !in_call) &&
+        (row.source!=src || !row.destination || row.destination->id!=dst || row.destination->kind!=kind)) {
+        alias={};
+        row.talker_alias.clear();
+    }
     row.source=src;
-    row.destination=Destination{op==0 ? DestinationKind::group : DestinationKind::individual,dst};
+    row.destination=Destination{kind,dst};
     if (op==0) row.tg=dst;
-}
+    identified=in_call;
+    publish_alias();
 }
 void SlotState::observe(const dmr_slot_event& e) {
     if (e.slot<1 || e.slot>2 || e.pattern<0 || e.pattern>11) return;
     auto& lane=lanes[e.slot-1];
     auto& row=lane.row;
     Payload bytes{};
+    if (e.sample-lane.seen>=slot_timeout) lane.end_call();
     if (e.pattern>=8) {
         int phase=e.pattern-8;
         if (phase==0) lane.fragments=0;
@@ -134,28 +233,36 @@ void SlotState::observe(const dmr_slot_event& e) {
             lane.fragments=0;
             return;
         }
+        if (!lane.in_call) lane.begin_call();
         for (int j=0;j<32;++j) {
             int i=phase*32+j;
             lane.embedded[i==127 ? 127 : i*16%127]=(e.dibits[j/2]>>(1-j%2))&1;
         }
         if (++lane.fragments==4) {
             lane.fragments=0;
-            if (embedded_lc(lane.embedded,bytes)) update_last_heard(row,bytes,true);
+            if (embedded_lc(lane.embedded,bytes)) {
+                lane.update_address(bytes,true);
+                lane.alias.observe(bytes);
+                lane.publish_alias();
+            }
         }
         row.state=Reception::voice;
     } else {
         lane.fragments=0;
         row.state=Reception::voice;
-        if (e.pattern>=4) {
+        if (e.pattern<4) {
+            if (!lane.in_call) lane.begin_call();
+        } else {
             int kind=slot_type(e.dibits);
             switch (kind) {
-            case 1: row.state=Reception::setup; break;
+            case 1: row.state=Reception::setup; lane.begin_call(); break;
             case 2: row.state=Reception::ended; break;
             case 9: row.state=Reception::idle; break;
             default: row.state=Reception::data;
             }
             if ((kind==1 || kind==2) && full_lc(e.dibits,kind,bytes))
-                update_last_heard(row,bytes,false);
+                lane.update_address(bytes,false);
+            if (kind>=0 && kind!=1) lane.end_call();
         }
     }
     lane.seen=e.sample;
@@ -164,7 +271,7 @@ std::array<SlotRow,2> SlotState::snapshot(int64_t sample) const {
     std::array<SlotRow,2> result;
     for (size_t i=0;i<2;++i) {
         result[i]=lanes[i].row;
-        if (sample-lanes[i].seen>=21600) result[i].state=Reception::none;
+        if (sample-lanes[i].seen>=slot_timeout) result[i].state=Reception::none;
     }
     return result;
 }

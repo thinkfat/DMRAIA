@@ -399,6 +399,13 @@ whose ABI and format match.
 
 The core tracks both timeslots independently of audio selection. It validates Full Link Control from Voice LC Headers and Terminators using the Golay slot type, BPTC(196,96) and masked Reed–Solomon check bytes. Embedded LC supports joining a call already in progress. Fragments B through E must be 2,880 samples apart in the same slot and pass row, column and five-bit checksum checks.
 
+The GUI shows the transmitted **Talker Alias** below the source ID for
+each timeslot once it has received the complete alias and identified the
+talker. It supports the standard Embedded LC format, including 7-bit ASCII,
+8-bit Latin-1, UTF-8, and UTF-16BE. A new call on that slot clears the
+previous alias.
+[ETSI TS 102 361-2, sections 5.4.3 and 7.1.1.4–5](https://www.etsi.org/deliver/etsi_ts/102300_102399/10236102/02.05.01_60/ts_10236102v020501p.pdf#page=74)
+
 `--slot-states FILE.csv` records the first event and subsequent changes when the state is sampled at event positions and at EOF. The columns `ts1_state,ts1_tg,ts1_source` and `ts2_state,ts2_tg,ts2_source` describe each slot, with timestamps on the 48 kS/s clock. The appended `ts1_destination_type,ts1_destination,ts2_destination_type,ts2_destination` columns describe the latest valid voice call destination. The type is `group` for a talkgroup or `individual` for a radio ID. Unknown fields are empty. The `tg` columns retain the last group talkgroup across individual calls. Events without a known slot leave the IDs as they are.
 
 `dmr::SlotState::snapshot(sample)` also reports state during pauses. A slot shows **No signal** after 21,600 samples (450 ms) without a qualifying event. Its last known addresses persist for the current reception segment.

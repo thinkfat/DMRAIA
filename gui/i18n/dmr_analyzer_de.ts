@@ -223,6 +223,12 @@ Außerkanalleistung (rauschkorrigiert)  %L4 dBc%5</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>
+Talker Alias  %1</source>
+            <translation>
+Sprecheralias  %1</translation>
+        </message>
+        <message>
             <source>Calibrate power…</source>
             <translation>Pegel kalibrieren…</translation>
         </message>
