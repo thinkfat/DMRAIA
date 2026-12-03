@@ -312,6 +312,12 @@ Kanal-SNR  %L1 dB</translation>
         </message>
         <message>
             <source>TS%1   %2
+Individual to  %3     Source ID  %4</source>
+            <translation>TS%1   %2
+Einzelruf an  %3     Quell-ID  %4</translation>
+        </message>
+        <message>
+            <source>TS%1   %2
 TG  %3     Source ID  %4</source>
             <translation>TS%1   %2
 TG  %3     Quell-ID  %4</translation>

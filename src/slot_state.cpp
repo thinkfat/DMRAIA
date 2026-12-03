@@ -118,6 +118,7 @@ void update_last_heard(SlotRow& row,const Payload& bytes,bool embedded) {
     unsigned src=bytes[6]<<16 | bytes[7]<<8 | bytes[8];
     if (!dst || !src) return;
     row.source=src;
+    row.destination=Destination{op==0 ? DestinationKind::group : DestinationKind::individual,dst};
     if (op==0) row.tg=dst;
 }
 }

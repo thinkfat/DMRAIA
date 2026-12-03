@@ -224,18 +224,28 @@ void replay(const Options& o) {
     unique_ptr<OutputFile> states;
     if (!o.states.empty()) {
         states=make_unique<OutputFile>(o.states);
-        string columns="sample_48k,ts1_state,ts1_tg,ts1_source,ts2_state,ts2_tg,ts2_source\n";
+        string columns="sample_48k,ts1_state,ts1_tg,ts1_source,ts2_state,ts2_tg,ts2_source,"
+                       "ts1_destination_type,ts1_destination,ts2_destination_type,ts2_destination\n";
         states->write(columns.data(),columns.size());
     }
     string previous;
     auto record = [&](int64_t sample) {
         if (!states) return;
         string fields;
-        for (const auto& row:slot_state.snapshot(sample)) {
+        const auto rows=slot_state.snapshot(sample);
+        for (const auto& row:rows) {
             fields+=","; fields+=dmr::label(row.state);
             for (auto id:{row.tg,row.source}) {
                 fields+=",";
                 if (id) fields+=to_string(*id);
+            }
+        }
+        for (const auto& row:rows) {
+            if (row.destination) {
+                fields+=row.destination->kind==dmr::DestinationKind::group ? ",group," : ",individual,";
+                fields+=to_string(row.destination->id);
+            } else {
+                fields+=",,";
             }
         }
         if (fields!=previous) {

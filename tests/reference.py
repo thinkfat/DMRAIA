@@ -52,6 +52,9 @@ def run(folder, slot, blocks, checkpoints=False):
         for row in csv.DictReader(f):
             slots = []
             for ts in ("ts1_", "ts2_"):
+                tg = row[ts+"tg"]
+                assert row[ts+"destination_type"] == ("group" if tg else "")
+                assert row[ts+"destination"] == tg
                 slots.append([row[ts+"state"], *[int(row[ts+k]) if row[ts+k] else None
                                                   for k in ("tg", "source")]])
             changes.append([int(row["sample_48k"]), slots])

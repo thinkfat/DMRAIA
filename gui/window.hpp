@@ -150,8 +150,11 @@ class Window : public QWidget {
         if(f->snr> -990)text+=tr("\nChannel SNR  %L1 dB").arg(f->snr,0,'f',1);
         values->setText(text);
         for(int i=0;i<2;++i){const auto& r=f->lanes[i];
-            (i?lane2:lane1)->setText(tr("TS%1   %2\nTG  %3     Source ID  %4").arg(i+1)
-                .arg(receptionLabel(r.state)).arg(r.tg?QString::number(*r.tg):"—")
+            bool individual=r.destination && r.destination->kind==dmr::DestinationKind::individual;
+            auto format=individual ? tr("TS%1   %2\nIndividual to  %3     Source ID  %4")
+                                   : tr("TS%1   %2\nTG  %3     Source ID  %4");
+            (i?lane2:lane1)->setText(format.arg(i+1)
+                .arg(receptionLabel(r.state)).arg(r.destination?QString::number(r.destination->id):"—")
                 .arg(r.source?QString::number(*r.source):"—"));}
     }
     template<class Widget,class Signal>

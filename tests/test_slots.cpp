@@ -29,12 +29,27 @@ int main() {
     auto rows=state.snapshot(11520);
     check(rows[0].state==Reception::ended && rows[0].tg==262);
     check(rows[1].state==Reception::voice && rows[1].source==2636678 && rows[1].tg==9);
+    check(rows[1].destination && rows[1].destination->kind==DestinationKind::group &&
+          rows[1].destination->id==9);
     state.observe(event(1,4,14400,private_call,132));
     state.observe(event(0,4,15000,header,132));
     check(state.snapshot(35999)[0].state==Reception::setup);
     rows=state.snapshot(36000);
     check(rows[0].state==Reception::none && rows[0].source==654321 && rows[0].tg==262);
+    check(rows[0].destination && rows[0].destination->kind==DestinationKind::individual &&
+          rows[0].destination->id==262);
     check(rows[1].state==Reception::none && rows[1].source==2636678);
+    for (int i=0;i<4;++i)
+        state.observe(event(2,8+i,37440+i*2880,embedded_private+16*i,16));
+    rows=state.snapshot(46080);
+    check(rows[1].state==Reception::voice && rows[1].source==654321 && rows[1].tg==9);
+    check(rows[1].destination && rows[1].destination->kind==DestinationKind::individual &&
+          rows[1].destination->id==1234567);
+    state.observe(event(2,4,48960,header,132));
+    rows=state.snapshot(48960);
+    check(rows[1].destination && rows[1].destination->kind==DestinationKind::group &&
+          rows[1].destination->id==262);
+    check(rows[0].destination && rows[0].destination->kind==DestinationKind::individual);
     for (int mode=0;mode<4;++mode) {
         SlotState rx;
         rx.observe(event(1,4,0,invalid_rs,132));
@@ -45,6 +60,7 @@ int main() {
             if (mode==3 && i==0) e.dibits[0]^=1;
             rx.observe(e);
         }
-        check(!rx.snapshot(20000)[0].source && !rx.snapshot(20000)[0].tg);
+        const auto invalid=rx.snapshot(20000)[0];
+        check(!invalid.source && !invalid.tg && !invalid.destination);
     }
 }
