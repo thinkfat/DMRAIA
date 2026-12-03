@@ -113,10 +113,112 @@ The **Both** audio option plays TS1 on the left channel and TS2 on the right, wi
 
 ### Measurements and plots
 
-- **Channel spectrum** shows power integrated within ±6.25 kHz and the measured carrier offset relative to the receiver. Wideband IQ also enables OBW99 within ±10 kHz, lower and upper adjacent-channel power (ACP), and noise-corrected out-of-channel power.
-- **Waterfall** shows recent signal history, including pauses. The color scale uses the same palette and gamma as the waterfall, with labeled 10 dB ticks. Hovering over populated history shows the mean power spectral density in a 10 × 10 screen-pixel area. The measurement clips at the edges, averages in linear power before converting to dBFS/Hz, and places a marker on the color scale.
-- **4FSK eye diagram and decision-level histogram** show the four fitted symbol levels as horizontal and vertical lines, respectively. The inner deviation uses dashed yellow lines and the outer deviation uses solid pink lines. The guides follow the current smoothed estimates and the selected centering. Hovering over the plots shows the frequency deviation in Hz from the vertical eye position or the horizontal histogram position.
-- **Modulation and slot status** show carrier offset, inner and outer deviation, RMS decision error and the last heard talkgroup and source ID for each slot. The displayed carrier offset and deviation average the last 64 valid fits.
+Power measurements are relative to the digital IQ scale. **dBFS** expresses
+power relative to full scale, **dBFS/Hz** expresses power spectral density
+relative to that scale per hertz, and **dBc** expresses a power ratio relative
+to the measured channel power. Receiver gain and filtering affect these
+readings. An absolute reading in dBm requires a calibrated receiver.
+
+#### Spectrum and RF power
+
+The **channel spectrum** shows power spectral density (PSD) versus frequency
+offset from the tuned channel over ±12.5 kHz. A 4,096-point FFT at 48 kS/s
+uses a Hann window and 50% overlap, with bins about 11.72 Hz apart. The
+display averages up to 12 active windows in linear power and updates every
+second active window. For this gate, a window is active when its mean
+narrowband IQ power meets the trigger threshold. The **channel power** in
+dBFS integrates the displayed PSD over the central 12.5 kHz channel
+(−6.25 to +6.25 kHz), including noise in that band.
+
+The analyzer uses the channel-filtered spectrum for narrowband IQ files.
+Live reception and raw IQ replay use the wide analysis branch for the
+spectrum and the following additional measurements. The CLI can also take
+a separate synchronized wideband file.
+
+| Measurement | What it means |
+| --- | --- |
+| **OBW99** (kHz) | The span between the 0.5% and 99.5% cumulative power points, after noise subtraction and within ±10 kHz of the channel center. It describes the width containing the middle 99% of the power in that search band. Energy outside the search band does not enter the calculation. |
+| **ACP lower and upper** (dBc) | The total power in each adjacent 12.5 kHz band divided by the central channel power. The lower band runs from −18.75 to −6.25 kHz and the upper band from +6.25 to +18.75 kHz. These readings include noise and any other signals present in the adjacent bands. More negative values mean less adjacent power relative to the channel. |
+| **Out-of-channel power, noise-corrected** (dBc) | The sum of both adjacent bands after subtracting the estimated noise density from each bin and clipping negative results to zero. It is expressed relative to the central channel power. It covers the two measured adjacent bands. |
+| **Noise density** (dBFS/Hz) | The median PSD in the side regions 20.5–22 kHz from the channel center. The analyzer uses it for noise subtraction and exports it in `spectrum.txt`. A signal in either side region can bias this estimate. |
+| **ACP near noise floor** | The analyzer flags ACP when the weaker adjacent band is below four times the estimated noise power in a 12.5 kHz band, about 6 dB above the floor. Treat that adjacent-channel reading as noise-limited. |
+
+**Channel SNR** in dB is a separate estimate from the narrowband timing
+path. The analyzer smooths blocks of channel IQ power above the trigger as
+signal plus noise. It estimates noise from blocks below the gate-off
+threshold, 3 dB below the trigger. It subtracts the noise estimate from the
+signal-plus-noise estimate and divides by the noise estimate. SNR appears
+once both estimates are available and the signal-plus-noise estimate exceeds
+the noise estimate. Long transmissions with few pauses can leave the noise
+estimate stale.
+
+#### Waterfall
+
+The **waterfall** shows recent PSD versus frequency and time, including
+reception pauses. Frequency is on the horizontal axis and the newest row is
+at the top. Each of the 512 columns averages its FFT bins in linear power.
+Rows are spaced by 85.33 ms and the display holds about 20 seconds of
+history. The color scale maps PSD to color with labeled 10 dB ticks.
+
+Hover over populated history to measure the mean PSD in a 10 × 10
+screen-pixel area. The measurement clips at the edges, averages in linear
+power, then converts to dBFS/Hz and marks the result on the color scale.
+The covered time and frequency span depend on the displayed plot size.
+
+#### 4FSK modulation and symbol timing
+
+The analyzer fits four equally spaced frequency levels to consecutive
+windows of 256 verified symbol decisions, advancing by 64 symbols per fit.
+It estimates the center and inner deviation together. Nominal DMR 4FSK
+deviations are ±648 Hz and ±1,944 Hz from the carrier.
+[ETSI TS 102 361-1, Table 10.3](https://www.etsi.org/deliver/etsi_ts/102300_102399/10236101/02.07.01_60/ts_10236101v020701p.pdf#page=113)
+
+| Measurement | What it means |
+| --- | --- |
+| **Carrier offset / Δf (RX)** (Hz) | The fitted center of the four symbol levels relative to the receiver's tuned channel center. A positive offset places the signal above the tuned center. The reading includes any receiver frequency error. |
+| **Inner deviation** (Hz) | The distance from the fitted center to either of the two inner symbol levels. |
+| **Outer deviation** (Hz) | The distance from the fitted center to either outer symbol level. The four-level model constrains it to three times the inner deviation. |
+| **RMS decision error** (Hz) | The root-mean-square difference between each measured symbol and the fitted level assigned to it. Larger values mean a wider spread around the decision levels. This is a decision residual rather than a bit error rate. |
+| **Relative RMS** | The RMS decision error divided by the fitted inner deviation. For example, 0.05 means the RMS error is 5% of the inner deviation. |
+| **Sync correlation** | The normalized similarity between the received 24-symbol sync field and a known DMR sync pattern. Values closer to 1 indicate a closer match. The panel names the matched pattern and shows whether timing is searching, locked, or locked with valid measurements. |
+
+The GUI averages carrier offset and deviation over the last 64 valid fits.
+RMS values come from the latest valid fit. **Held** indicates that the
+latest fit was rejected and the displayed values are retained. The CLI
+exports per-window values and validity. With centering enabled, the eye and
+histogram subtract a separately smoothed carrier estimate from the plotted
+data. The carrier-offset readout remains relative to the tuned center.
+
+- **4FSK eye diagram.** Overlays two-symbol traces from the matched-filter
+  frequency signal. Time in milliseconds is horizontal and frequency
+  deviation in Hz is vertical. The density of the traces shows how runs of
+  symbols transition between the four levels. A more open eye around the
+  sampling instant indicates greater separation between the levels.
+- **Decision-level histogram.** Counts the latest 512 verified symbol
+  decisions in 160 frequency bins. Frequency deviation is horizontal and
+  the count per bin is vertical. The peak spacing shows the measured
+  deviation, while the peak widths show the spread of the decisions.
+
+Fitted inner levels appear as dashed yellow guides and outer levels as solid
+pink guides. They run horizontally in the eye and vertically in the
+histogram. Hovering reads the frequency deviation in Hz from the eye's
+vertical position or the histogram's horizontal position.
+
+#### Reception status and counters
+
+The elapsed time is measured on the 48 kS/s signal clock. Slot state and
+addresses are decoded from received bursts and Link Control. For each
+timeslot, the GUI shows the last known source and either a talkgroup or an
+individual destination radio ID. See [Link Control and Last Heard](#link-control-and-last-heard)
+for the timeout and export behavior.
+
+The CLI reports processed 48 kS/s samples, accepted syncs, verified symbols,
+eye frames, slot events, voice bursts for the selected slot, and emitted PCM
+samples. Eye frames are timing captures containing multiple two-symbol
+traces. In live mode the CLI also reports processed IQ pairs, DSP processing
+time, and peak occupancy and dropped pairs at the USB adapter ring. See
+[Live RTL-SDR reception](#live-rtl-sdr-reception) for what the loss counter
+can detect.
 
 ### Receiver and display settings
 
