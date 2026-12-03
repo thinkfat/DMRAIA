@@ -47,11 +47,12 @@ public:
     std::atomic<bool> centered{true},eye_enabled{true},tracking{false};
     std::atomic<int> bandwidth{12000},rf_gain{190},if_gain{2};
     std::atomic<uint32_t> frequency{0};
-    std::atomic<bool> if_available{false},audio_available{false};
+    std::atomic<bool> audio_available{false};
     void start(InputProfile profile);
     void stop();
     ~Session() {stop();}
     std::shared_ptr<const DisplayFrame> snapshot();
+    std::shared_ptr<const RtlGains> tuner_gains();
     std::string state();
     bool running() const {return active.load();}
     static int audio_channels(int mode) {return mode==DMR_VOICE_BOTH || mode==both_downmix ? 2 : 1;}
@@ -67,6 +68,7 @@ private:
     std::deque<int16_t> audio;
     int queued_slot=2;
     std::shared_ptr<const DisplayFrame> frame;
+    std::shared_ptr<const RtlGains> gains;
     std::string message="Ready";
 };
 }

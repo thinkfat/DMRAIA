@@ -109,6 +109,14 @@ The file picker uses the capture's `.txt` sidecar, when present, for raw format 
 
 Audio, timeslot selection, trigger threshold, centering, eye visibility and decision-level tracking can be changed during reception. Live reception also supports changing the channel, RF gain and E4000 IF gain. The frequency control steps in 250 Hz increments. Retuning keeps the device open and starts a new reception segment with fresh synchronization and cleared slot histories. RX bandwidth changes apply at a block boundary for live and raw IQ sources. Arrow controls apply immediately and typed values apply on confirmation. Source and device selection are locked during analysis.
 
+The RF gain menu lists the steps reported by librtlsdr for the selected
+device. The E4000 IF menu lists the exact total gains obtainable from its
+six programmable stages (3–56 dB). Its default is 21 dB. Other tuners
+leave the IF menu disabled. The menus populate after the first successful
+start for the selected device, and the known choices remain available
+between runs on that device. The GUI migrates older IF settings to their
+previously applied totals.
+
 The **Both** audio option plays TS1 on the left channel and TS2 on the right, with silence on either channel when its slot has no decoded audio. It requires a stereo-capable output. **Both - Downmix** averages the two slot signals and plays the mix on both stereo channels. **Auto**, **TS1** and **TS2** decode a single slot and play the same signal on both stereo channels. A mono-only device can play the downmix or single-slot signal through its single channel. Audio uses the Qt Multimedia default output and prefers 8 kHz stereo PCM. For other device formats it repeats or drops frames and maps them to the output channels. A bounded audio buffer decouples playback from DSP, allowing analysis to continue during slow output or device changes.
 
 ### Measurements and plots

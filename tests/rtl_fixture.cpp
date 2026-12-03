@@ -19,13 +19,21 @@ int rtlsdr_set_center_freq(Radio* d,uint32_t hz){d->hz=hz;return 0;}
 int rtlsdr_set_agc_mode(Radio*,int agc){return agc;}
 int rtlsdr_set_tuner_gain_mode(Radio*,int manual){return manual==1 ? 0 : -1;}
 int rtlsdr_get_tuner_gains(Radio*,int* a){if(a){a[0]=0;a[1]=192;a[2]=250;}return 3;}
-int rtlsdr_set_tuner_gain(Radio* d,int gain){d->gain=gain;return 0;}
+int rtlsdr_set_tuner_gain(Radio* d,int gain){
+    if(gain!=0 && gain!=192 && gain!=250) return -1;
+    d->gain=gain;return 0;
+}
 int rtlsdr_get_tuner_type(Radio*){return 1;}
-int rtlsdr_set_tuner_if_gain(Radio* d,int stage,int gain){d->if_gain[stage-1]=gain;return 0;}
+int rtlsdr_set_tuner_if_gain(Radio* d,int stage,int gain){
+    constexpr int low[]={-30,0,0,0,30,30},high[]={60,90,90,20,150,150},step[]={90,30,30,10,30,30};
+    int i=stage-1;
+    if(i<0 || i>=6 || gain<low[i] || gain>high[i] || (gain-low[i])%step[i]) return -1;
+    d->if_gain[i]=gain;return 0;
+}
 int rtlsdr_reset_buffer(Radio* d){
     int sum=0;for(auto g:d->if_gain) sum+=g;
     if(d->stop) {
-        if(d->hz!=438325000u+96000 || d->gain!=250 || sum!=290) return -3;
+        if(d->hz!=438325000u+96000 || d->gain!=250 || sum!=300) return -3;
         d->stop=false;
         return 0;
     }

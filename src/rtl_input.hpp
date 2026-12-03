@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace dmr {
 struct RtlSettings {
@@ -9,10 +10,18 @@ struct RtlSettings {
     uint32_t channel=0;
     int rate=256000, offset=96000, gain_tenths=190, ppm=0;
     std::optional<int> if_db;
+    bool exact_if_gain=false;
+};
+struct RtlGains {
+    unsigned device_index;
+    std::vector<int> rf_tenths, if_db;
+    int applied_rf_tenths;
+    std::optional<int> default_if_db;
 };
 class RtlInput {
 public:
     static void list();
+    static int legacy_if_gain_total(int requested_db);
     explicit RtlInput(const RtlSettings&);
     ~RtlInput();
     // One consumer. Returns bytes (whole IQ pairs), or zero on a 100 ms timeout.
@@ -20,8 +29,10 @@ public:
     void stop();
     void retune(uint32_t channel,int offset);
     void set_gain(int gain_tenths);
+    // A selected IF total is applied exactly. An empty value selects the default.
     void set_if_gain(std::optional<int> db);
     bool has_if_gain() const;
+    RtlGains gains() const;
     void report() const;
 private:
     struct Impl;

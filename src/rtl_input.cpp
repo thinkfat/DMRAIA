@@ -8,7 +8,9 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <iostream>
+#include <map>
 #include <mutex>
+#include <numeric>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -39,6 +41,38 @@ struct Api {
 void checked(int status,const char* action) {
     if (status) throw std::runtime_error(std::string(action)+" failed ("+std::to_string(status)+")");
 }
+using IfStages=std::array<int,6>;
+constexpr IfStages if_low={-3,0,0,0,3,3},if_high={6,9,9,2,15,15},if_step={9,3,3,1,3,3};
+IfStages legacy_if_stages(int requested) {
+    auto stages=if_low;
+    int total=std::accumulate(stages.begin(),stages.end(),0);
+    for (int i=5;i>=0;--i) {
+        int target=requested-total+if_low[i];
+        for (int gain=if_low[i];gain<=if_high[i];gain+=if_step[i])
+            if (std::abs(target-gain)<std::abs(target-stages[i])) stages[i]=gain;
+        total+=stages[i]-if_low[i];
+    }
+    return stages;
+}
+const std::map<int,IfStages>& exact_if_stages() {
+    static const auto totals=[] {
+        // Keep one deterministic set of stage gains for each attainable sum.
+        std::map<int,IfStages> combinations{{0,IfStages{}}};
+        for (int i=5;i>=0;--i) {
+            std::map<int,IfStages> next;
+            for (const auto& [sum,stages]:combinations) {
+                auto candidate=stages;
+                for (int gain=if_low[i];gain<=if_high[i];gain+=if_step[i]) {
+                    candidate[i]=gain;
+                    next.try_emplace(sum+gain,candidate);
+                }
+            }
+            combinations=std::move(next);
+        }
+        return combinations;
+    }();
+    return totals;
+}
 }
 void RtlInput::list() {
     Api api;
@@ -67,31 +101,32 @@ struct RtlInput::Impl {
         checked(api.lib.load<int(*)(Dev,T)>(symbol)(dev.get(),value),symbol);
     }
     std::vector<int> values;
-    int type=0;
+    unsigned device_index;
+    int type=0,applied_rf=0;
     int set_gain(int requested) {
         int gain=*std::min_element(values.begin(),values.end(),[&](int a,int b){
             return std::abs(a-requested)<std::abs(b-requested);});
         setting("rtlsdr_set_tuner_gain",gain);
-        return gain;
+        return applied_rf=gain;
     }
-    int set_if_gain(std::optional<int> db) {
+    int set_if_gain(std::optional<int> db,bool exact=false) {
         if (db && type!=1) throw std::runtime_error("--if-gain-db requires an E4000 tuner");
-        int if_total=0;
-        if (type==1) {
-            constexpr int low[]={-3,0,0,0,3,3},high[]={6,9,9,2,15,15},step[]={9,3,3,1,3,3};
-            if_total=3;
-            auto apply=api.lib.load<int(*)(Dev,int,int)>("rtlsdr_set_tuner_if_gain");
-            for (int i=5;i>=0;--i) {
-                int best=low[i],target=db.value_or(20)-if_total+low[i];
-                for (int g=low[i];g<=high[i];g+=step[i])
-                    if (std::abs(target-g)<std::abs(target-best)) best=g;
-                checked(apply(dev.get(),i+1,10*best),"rtlsdr_set_tuner_if_gain");
-                if_total+=best-low[i];
-            }
+        if (type!=1) return 0;
+        auto stages=legacy_if_stages(db.value_or(20));
+        int total=std::accumulate(stages.begin(),stages.end(),0);
+        if (exact && db && total!=*db) {
+            const auto& combinations=exact_if_stages();
+            auto selected=combinations.find(*db);
+            if (selected==combinations.end()) throw std::runtime_error("Unsupported E4000 IF gain");
+            stages=selected->second;
+            total=*db;
         }
-        return if_total;
+        auto apply=api.lib.load<int(*)(Dev,int,int)>("rtlsdr_set_tuner_if_gain");
+        for (int i=5;i>=0;--i)
+            checked(apply(dev.get(),i+1,10*stages[i]),"rtlsdr_set_tuner_if_gain");
+        return total;
     }
-    explicit Impl(const RtlSettings& s) {
+    explicit Impl(const RtlSettings& s):device_index(s.index) {
         if (s.index>=api.count()) throw std::runtime_error("RTL-SDR index unavailable");
         Dev handle=nullptr;
         checked(api.lib.load<int(*)(Dev*,uint32_t)>("rtlsdr_open")(&handle,s.index),"rtlsdr_open");
@@ -110,7 +145,7 @@ struct RtlInput::Impl {
         if (gains(handle,values.data())!=n) throw std::runtime_error("Tuner gain list changed");
         type=api.lib.load<int(*)(Dev)>("rtlsdr_get_tuner_type")(handle);
         int gain=set_gain(s.gain_tenths);
-        int if_total=set_if_gain(s.if_db);
+        int if_total=set_if_gain(s.exact_if_gain && type!=1 ? std::nullopt : s.if_db,s.exact_if_gain);
         checked(api.lib.load<int(*)(Dev)>("rtlsdr_reset_buffer")(handle),"rtlsdr_reset_buffer");
         std::cerr<<"RTL "<<s.index<<" "<<api.name(s.index)<<" channel_hz="<<s.channel<<" tuner_hz="<<tuner
                  <<" ppm="<<s.ppm<<" offset_hz="<<s.offset<<" rate="<<s.rate<<" format=cu8 gain_db="<<gain/10.;
@@ -170,8 +205,23 @@ size_t RtlInput::read(unsigned char* dest,size_t capacity) {
     return n;
 }
 bool RtlInput::has_if_gain() const {return impl->type==1;}
+int RtlInput::legacy_if_gain_total(int requested_db) {
+    const auto stages=legacy_if_stages(requested_db);
+    return std::accumulate(stages.begin(),stages.end(),0);
+}
+RtlGains RtlInput::gains() const {
+    RtlGains result{impl->device_index,impl->values,{},impl->applied_rf,{}};
+    auto& rf=result.rf_tenths;
+    std::sort(rf.begin(),rf.end());
+    rf.erase(std::unique(rf.begin(),rf.end()),rf.end());
+    if (has_if_gain()) {
+        result.default_if_db=legacy_if_gain_total(20);
+        for (const auto& entry:exact_if_stages()) result.if_db.push_back(entry.first);
+    }
+    return result;
+}
 void RtlInput::set_gain(int value) {impl->set_gain(value);}
-void RtlInput::set_if_gain(std::optional<int> value) {impl->set_if_gain(value);}
+void RtlInput::set_if_gain(std::optional<int> value) {impl->set_if_gain(value,true);}
 void RtlInput::retune(uint32_t channel,int offset) {
     auto& s=*impl;
     const int64_t hz=int64_t(channel)+offset;

@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -46,8 +47,11 @@ class Window : public QWidget {
     QComboBox *source=new QComboBox,*slot=new QComboBox;
     QLineEdit* path=new QLineEdit;
     QPushButton *browse=new QPushButton("…"),*run=new QPushButton(tr("Start"));
-    QSpinBox *index=new QSpinBox,*bw=new QSpinBox,*gate=new QSpinBox,*ifgain=new QSpinBox;
-    QDoubleSpinBox *freq=new QDoubleSpinBox,*gain=new QDoubleSpinBox;
+    QSpinBox *index=new QSpinBox,*bw=new QSpinBox,*gate=new QSpinBox;
+    QDoubleSpinBox *freq=new QDoubleSpinBox;
+    QComboBox *gain=new QComboBox,*ifgain=new QComboBox;
+    std::shared_ptr<const dmr::RtlGains> gain_options;
+    int rf_requested=190,if_requested=2;
     QCheckBox *center=new QCheckBox(tr("Center eye diagram and histogram")),*eye=new QCheckBox(tr("Show eye diagram")),
               *track=new QCheckBox(tr("Track decision levels")),*sound=new QCheckBox(tr("Audio"));
     QLabel *state=new QLabel,*values=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
@@ -64,11 +68,41 @@ class Window : public QWidget {
         }
         return meta;
     }
+    void gain_controls(bool running) {
+        const auto reported=session.tuner_gains();
+        const unsigned device=unsigned(index->value());
+        auto options=gain_options;
+        if(options && options->device_index!=device) options.reset();
+        if(reported && reported->device_index==device) options=reported;
+        if(options!=gain_options) {
+            const QSignalBlocker blockRf(gain),blockIf(ifgain);
+            gain->clear();
+            ifgain->clear();
+            gain_options=options;
+            ifgain->setPlaceholderText(options ? tr("Not supported") : gain->placeholderText());
+            if(options) {
+                for(int tenths:options->rf_tenths)
+                    gain->addItem(locale().toString(tenths/10.,'f',1),tenths);
+                rf_requested=options->applied_rf_tenths;
+                gain->setCurrentIndex(gain->findData(rf_requested));
+                settings.setValue("gui/rf_gain_db",rf_requested/10.);
+                if(options->default_if_db) {
+                    ifgain->addItem(tr("Device default (%L1 dB)").arg(*options->default_if_db),2);
+                    for(int db:options->if_db) ifgain->addItem(locale().toString(db),db);
+                    ifgain->setCurrentIndex(ifgain->findData(if_requested));
+                }
+            }
+        }
+        const bool available=live() && options && (!running || options==reported);
+        gain->setEnabled(available);
+        ifgain->setEnabled(available && ifgain->count()>0);
+    }
     void controls() {
         bool raw=source->currentIndex()!=1;
         const bool running=session.running();
         source->setEnabled(!running);
-        index->setEnabled(live() && !running);freq->setEnabled(live());gain->setEnabled(live());ifgain->setEnabled(live() && (!running || session.if_available));
+        index->setEnabled(live() && !running);freq->setEnabled(live());
+        gain_controls(running);
         browse->setEnabled(!live() && !running);path->setEnabled(!live() && !running);
         bw->setEnabled(raw);
     }
@@ -112,7 +146,7 @@ class Window : public QWidget {
         }
         p.bandwidth=bw->value();p.rtl.rate=p.rate;
         p.rtl.channel=uint32_t(std::llround(freq->value()*1e6));p.rtl.index=index->value();
-        p.rtl.gain_tenths=int(std::lround(gain->value()*10));if(ifgain->value()>=3)p.rtl.if_db=ifgain->value();
+        p.rtl.gain_tenths=rf_requested;if(if_requested>=3)p.rtl.if_db=if_requested;
         audio.close();audio_initialized=false;session.start(p);plots->set({});
         display();
     }
@@ -176,6 +210,7 @@ protected:
 public:
     explicit Window(const QString& file) {
         source->setObjectName("source");index->setObjectName("deviceIndex");
+        gain->setObjectName("rfGain");ifgain->setObjectName("ifGain");
         path->setObjectName("inputFile");run->setObjectName("start");slot->setObjectName("timeslot");
         state->setObjectName("receptionState");lane2->setObjectName("ts2");
         setWindowTitle(tr("DMR Air Interface Analyzer"));resize(1420,880);
@@ -189,8 +224,19 @@ public:
         index->setRange(0,255);form->addRow(tr("RTL device index"),index);
         freq->setDecimals(6);freq->setRange(1,2000);freq->setSingleStep(.000250);freq->setValue(438.3125);form->addRow(tr("Channel (MHz)"),freq);
         bw->setRange(6000,16000);bw->setSingleStep(500);bw->setValue(12000);form->addRow(tr("RX bandwidth (Hz)"),bw);
-        gain->setRange(-10,100);gain->setDecimals(1);gain->setValue(19);form->addRow(tr("RF gain (dB)"),gain);
-        ifgain->setRange(2,56);ifgain->setSpecialValueText(tr("Device default"));form->addRow(tr("E4000 IF (dB)"),ifgain);
+        gain->setPlaceholderText(tr("Available after starting the receiver"));
+        ifgain->setPlaceholderText(gain->placeholderText());
+        form->addRow(tr("RF gain (dB)"),gain);
+        form->addRow(tr("E4000 IF (dB)"),ifgain);
+        bool rf_ok=false,if_ok=false;
+        const double saved_rf=settings.value("gui/rf_gain_db").toDouble(&rf_ok);
+        const bool has_if_total=settings.contains("gui/if_gain_total_db");
+        const int saved_if=settings.value(has_if_total ? "gui/if_gain_total_db" : "gui/if_gain_db").toInt(&if_ok);
+        if(rf_ok && std::isfinite(saved_rf) && saved_rf>=-10 && saved_rf<=100)
+            rf_requested=int(std::lround(saved_rf*10));
+        if(if_ok && saved_if>=3 && saved_if<=56)
+            if_requested=has_if_total ? saved_if : dmr::RtlInput::legacy_if_gain_total(saved_if);
+        settings.setValue("gui/if_gain_total_db",if_requested);
         gate->setRange(-140,0);gate->setValue(-75);form->addRow(tr("Trigger threshold (dBFS)"),gate);
         column->addWidget(run);
         slot->addItems({tr("Auto"),"TS1","TS2",tr("Both"),tr("Both - Downmix")});slot->setCurrentIndex(2);
@@ -201,19 +247,30 @@ public:
         column->addStretch();
         connect(browse,&QPushButton::clicked,this,[this]{fileSelected(QFileDialog::getOpenFileName(this,tr("Open IQ file")));});
         connect(source,&QComboBox::currentIndexChanged,this,[this]{controls();});
+        connect(index,&QSpinBox::valueChanged,this,[this]{controls();});
         connect(run,&QPushButton::clicked,this,[this]{
             if(session.running()){session.stop();audio.close();display();}
             else start();
         });
         // Apply typed numbers when committed; arrow steps still act immediately.
-        for(QAbstractSpinBox* box:std::array<QAbstractSpinBox*,5>{freq,bw,gain,ifgain,gate})
+        for(QAbstractSpinBox* box:std::array<QAbstractSpinBox*,3>{freq,bw,gate})
             box->setKeyboardTracking(false);
         connect(freq,&QDoubleSpinBox::valueChanged,this,[this](double mhz){
             session.frequency=uint32_t(std::llround(mhz*1e6));
         });
         connect(bw,&QSpinBox::valueChanged,this,[this](int hz){session.bandwidth=hz;});
-        connect(gain,&QDoubleSpinBox::valueChanged,this,[this](double db){session.rf_gain=int(std::lround(db*10));});
-        connect(ifgain,&QSpinBox::valueChanged,this,[this](int db){session.if_gain=db;});
+        connect(gain,&QComboBox::currentIndexChanged,this,[this](int item){
+            if(item<0) return;
+            rf_requested=gain->itemData(item).toInt();
+            session.rf_gain=rf_requested;
+            settings.setValue("gui/rf_gain_db",rf_requested/10.);
+        });
+        connect(ifgain,&QComboBox::currentIndexChanged,this,[this](int item){
+            if(item<0) return;
+            if_requested=ifgain->itemData(item).toInt();
+            session.if_gain=if_requested;
+            settings.setValue("gui/if_gain_total_db",if_requested);
+        });
         connect(slot,&QComboBox::currentIndexChanged,this,[this](int s){session.selection=s;reopen_audio();});
         connect(gate,&QSpinBox::valueChanged,this,[this](int v){session.threshold=v;});
         connect(eye,&QCheckBox::toggled,this,[this](bool v){session.eye_enabled=v;});
@@ -227,8 +284,6 @@ public:
         bind("device_index",index,"value",&QSpinBox::valueChanged);
         bind("frequency_mhz",freq,"value",&QDoubleSpinBox::valueChanged);
         bind("rx_bandwidth_hz",bw,"value",&QSpinBox::valueChanged);
-        bind("rf_gain_db",gain,"value",&QDoubleSpinBox::valueChanged);
-        bind("if_gain_db",ifgain,"value",&QSpinBox::valueChanged);
         bind("threshold_dbfs",gate,"value",&QSpinBox::valueChanged);
         bind("timeslot",slot,"currentIndex",&QComboBox::currentIndexChanged);
         bind("audio",sound,"checked",&QCheckBox::toggled);

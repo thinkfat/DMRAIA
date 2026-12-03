@@ -100,12 +100,11 @@ public:
 }
 void Session::start(InputProfile p) {
     stop();
-    {std::lock_guard<std::mutex> l(mx); audio.clear(); frame.reset(); message="Starting reception";}
+    {std::lock_guard<std::mutex> l(mx); audio.clear(); frame.reset(); gains.reset(); message="Starting reception";}
     bandwidth=p.bandwidth;
     rf_gain=p.rtl.gain_tenths;
     if_gain=p.rtl.if_db.value_or(2);
     frequency=p.rtl.channel;
-    if_available=false;
     audio_available=false;
     stopping=false; active=true;
     worker=std::thread([this,p] {
@@ -121,6 +120,7 @@ void Session::stop() {
     if(worker.joinable()) worker.join();
 }
 std::shared_ptr<const DisplayFrame> Session::snapshot() {std::lock_guard<std::mutex> l(mx);return frame;}
+std::shared_ptr<const RtlGains> Session::tuner_gains() {std::lock_guard<std::mutex> l(mx);return gains;}
 std::string Session::state() {std::lock_guard<std::mutex> l(mx);return message;}
 void Session::clear_audio() {std::lock_guard<std::mutex> l(mx);audio.clear();}
 size_t Session::take_audio(int16_t* dst,size_t n,int channels) {
@@ -136,18 +136,22 @@ void Session::run(const InputProfile& p) {
     const bool raw=p.rate!=64000;
     std::ifstream file;
     std::unique_ptr<RtlInput> rtl;
+    InputProfile current=p;
     if(p.live) {
         if(!raw || !p.cu8 || p.rtl.rate!=p.rate) throw std::runtime_error("Invalid RTL-SDR profile");
         auto initial=p.rtl;
-        initial.if_db.reset();
+        initial.exact_if_gain=true;
         rtl=std::make_unique<RtlInput>(initial);
-        if_available=rtl->has_if_gain();
-        if(if_available && p.rtl.if_db) rtl->set_if_gain(p.rtl.if_db);
+        auto available=std::make_shared<RtlGains>(rtl->gains());
+        current.rtl.gain_tenths=available->applied_rf_tenths;
+        int requested=p.rtl.gain_tenths;
+        rf_gain.compare_exchange_strong(requested,current.rtl.gain_tenths);
+        std::lock_guard<std::mutex> lock(mx);
+        gains=std::move(available);
     } else {
         file.open(p.file,std::ios::binary);
         if(!file) throw std::runtime_error("Could not open IQ file");
     }
-    InputProfile current=p;
     while(receive(current,rtl.get(),file) && !stopping){
         current.rtl.channel=frequency.load();
         rtl->retune(current.rtl.channel,current.rtl.offset);
@@ -156,7 +160,7 @@ void Session::run(const InputProfile& p) {
         rtl->set_gain(current.rtl.gain_tenths);
         int db=if_gain.load();
         current.rtl.if_db=db>=3 ? std::optional<int>(db) : std::nullopt;
-        if(if_available) rtl->set_if_gain(current.rtl.if_db);
+        if(rtl->has_if_gain()) rtl->set_if_gain(current.rtl.if_db);
         std::lock_guard<std::mutex> lock(mx);
         audio.clear();frame.reset();
     }
@@ -318,7 +322,7 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
         int bw=bandwidth.load(),gain=rf_gain.load(),db=if_gain.load();
         if(rf && bw!=applied_bw){rf->set_bandwidth(bw);applied_bw=bw;}
         if(rtl && gain!=applied_gain){rtl->set_gain(gain);applied_gain=gain;}
-        if(rtl && if_available && db!=applied_if){
+        if(rtl && rtl->has_if_gain() && db!=applied_if){
             rtl->set_if_gain(db>=3 ? std::optional<int>(db) : std::nullopt);
             applied_if=db;
         }

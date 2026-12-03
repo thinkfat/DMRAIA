@@ -22,6 +22,12 @@ int main(int argc,char** argv) {
             throw std::runtime_error("Live control test: "+s.state());
         };
         wait([](const auto& f){return f.samples>20000;});
+        const auto gains=s.tuner_gains();
+        require(gains && gains->rf_tenths==std::vector<int>{0,192,250} &&
+                gains->applied_rf_tenths==192,"RF gain capabilities");
+        require(gains->default_if_db==21 && gains->if_db.size()==54 &&
+                gains->if_db.front()==3 && gains->if_db.back()==56,"E4000 IF gain capabilities");
+        require(dmr::RtlInput::legacy_if_gain_total(30)==29,"Legacy IF gain migration");
         s.bandwidth=10000;s.threshold=-65;s.rf_gain=250;s.if_gain=30;
         auto previous=wait([](const auto& f){return f.samples>80000;});
         s.frequency=438325000;

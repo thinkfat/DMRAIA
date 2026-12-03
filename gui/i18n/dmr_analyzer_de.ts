@@ -363,8 +363,16 @@ TG  %3     Quell-ID  %4</translation>
             <translation>RF-Gain (dB)</translation>
         </message>
         <message>
-            <source>Device default</source>
-            <translation>Gerätevorgabe</translation>
+            <source>Device default (%L1 dB)</source>
+            <translation>Gerätevorgabe (%L1 dB)</translation>
+        </message>
+        <message>
+            <source>Available after starting the receiver</source>
+            <translation>Nach Empfangsstart verfügbar</translation>
+        </message>
+        <message>
+            <source>Not supported</source>
+            <translation>Nicht unterstützt</translation>
         </message>
         <message>
             <source>E4000 IF (dB)</source>
