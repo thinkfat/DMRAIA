@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace dmr {
@@ -38,6 +39,7 @@ public:
     bool has_if_gain() const;
     RtlGains gains() const;
     RtlGainLevels applied_gains() const;
+    std::string calibration_device_id() const;
     void report() const;
 private:
     struct Impl;

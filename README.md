@@ -253,13 +253,46 @@ The display noise floor sets the lower limit for both the spectrum and waterfall
 
 #### Power calibration
 
+For live RTL-SDR reception, **Calibrate power…** measures and saves a
+correction for each usable RF gain at the selected IF gain.
+
+1. Stop reception and select **RTL-SDR**, the device and the channel to
+   calibrate. On an E4000, select the desired IF gain. To populate the
+   IF gain list, start and stop reception once after selecting the device.
+2. Connect an RF generator using a cable and suitable attenuation. Feed a
+   stable unmodulated carrier near the selected channel center. With the
+   tuner offset set to zero, put the carrier approximately 1 kHz away from
+   the channel center to avoid the receiver's DC component.
+3. Click **Calibrate power…** and enter the actual power in **dBm** at the
+   receiver input, accounting for cable and attenuator losses. Leave the
+   carrier on until the sweep finishes.
+
+The calibration uses the same integrated channel power as live reception.
+It skips settings with too little carrier power relative to the background,
+unstable power or frequency, or insufficient ADC headroom. It merges valid
+results into the `[power_calibration]` section of `receiver.ini`. A repeat
+at a different generator level can fill gaps. A repeat with a different
+E4000 IF gain adds measurements for that IF gain. Cancelling leaves the
+saved corrections intact.
+
+Automatic corrections are matched by the SDR's USB identity, exact channel
+frequency, sample rate, tuner offset, frequency correction, bandwidth, and
+applied RF and IF gains. Use distinct USB serial numbers for separate
+adapters of the same model. Settings without an automatic match use the
+manual correction below if it matches, or digital units otherwise.
+Delete the `[power_calibration]` section with the application closed to
+remove automatic corrections.
+
+##### Manual calibration
+
 The optional `power_calibration_offset_db` setting in the existing
 `[display]` section of `receiver.ini` adds a fixed correction to the GUI's
 power readings. The correction is the known RF power at the receiver input
 in dBm minus the analyzer's channel power reading in dBFS.
 
-1. Start with the calibration setting omitted. Fix the RF gain, IF gain
-   where applicable, sample rate, and receive profile you intend to use.
+1. Start with the calibration settings removed so that the display reads
+   in dBFS. Fix the RF gain, IF gain where applicable, sample rate, and
+   receive profile you intend to use.
 2. Connect an RF signal generator through a cable and suitable attenuation.
    Account for cable and attenuator losses to find the power at the RTL-SDR
    input. Feed an unmodulated carrier near the tuned channel center. Choose a
@@ -280,10 +313,10 @@ in dBm minus the analyzer's channel power reading in dBFS.
 
 With a matching calibration, channel power is displayed in **dBm**. The spectrum
 axis, waterfall color scale, and waterfall cursor readout use **dBm/Hz**.
-Remove the setting to return to **dBFS** and **dBFS/Hz**. Empty or invalid
-offsets also use digital units. The trigger threshold, configured display
-noise floor, and CLI exports use digital units. Relative measurements such
-as ACP and SNR keep their existing units.
+With no matching automatic or manual correction, the display uses **dBFS**
+and **dBFS/Hz**. The trigger threshold, configured display noise floor,
+and CLI exports use digital units. Relative measurements such as ACP and
+SNR keep their existing units.
 
 Both gain fields are optional. Set the RF field to the gain shown by the
 receiver in dB, with up to one decimal place. Set the IF field to the

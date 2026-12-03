@@ -223,6 +223,54 @@ Außerkanalleistung (rauschkorrigiert)  %L4 dBc%5</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>Calibrate power…</source>
+            <translation>Pegel kalibrieren…</translation>
+        </message>
+        <message>
+            <source>Power calibration</source>
+            <translation>Pegelkalibrierung</translation>
+        </message>
+        <message>
+            <source>Feed a continuous unmodulated carrier at the selected channel frequency.
+Enter its power at the RTL-SDR input (dBm).
+The analyzer measures every RF gain at the selected IF gain.</source>
+            <translation>Speise einen unmodulierten Dauerträger auf der eingestellten Kanalfrequenz ein.
+Gib seinen Pegel am RTL-SDR-Eingang in dBm ein.
+Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkung.</translation>
+        </message>
+        <message>
+            <source>Opening RTL-SDR…</source>
+            <translation>RTL-SDR wird geöffnet…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
+        <message>
+            <source>Measured RF gain settings %L1 of %L2</source>
+            <translation>RF-Verstärkungsstufen gemessen %L1 von %L2</translation>
+        </message>
+        <message>
+            <source>The RTL-SDR USB serial number could not be read.</source>
+            <translation>Die USB-Seriennummer des RTL-SDR konnte nicht gelesen werden.</translation>
+        </message>
+        <message>
+            <source>The RTL-SDR did not supply enough IQ samples.</source>
+            <translation>Der RTL-SDR hat zu wenige IQ-Abtastwerte geliefert.</translation>
+        </message>
+        <message>
+            <source>No gain setting produced a usable reference. Check the carrier frequency and level, then try again.</source>
+            <translation>Keine Verstärkungsstufe ergab eine brauchbare Referenz. Prüfe Trägerfrequenz und Pegel und starte die Kalibrierung erneut.</translation>
+        </message>
+        <message>
+            <source>Could not save power calibration to %1.</source>
+            <translation>Die Pegelkalibrierung konnte nicht in %1 gespeichert werden.</translation>
+        </message>
+        <message>
+            <source>Saved %L1 of %L2 RF gain settings. You can repeat the sweep at another reference power to cover more settings.</source>
+            <translation>%L1 von %L2 RF-Verstärkungsstufen gespeichert. Wiederhole die Messreihe bei einem anderen Referenzpegel, um weitere Stufen zu erfassen.</translation>
+        </message>
+        <message>
             <source>Start</source>
             <translation>Start</translation>
         </message>

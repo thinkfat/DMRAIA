@@ -107,7 +107,7 @@ void Session::start(InputProfile p) {
     frequency=p.rtl.channel;
     audio_available=false;
     stopping=false; active=true;
-    worker=std::thread([this,p] {
+    worker=std::thread([this,p=std::move(p)] {
         std::string result;
         try {run(p); result=stopping ? "Stopped" : "End of file";}
         catch(const std::exception& e) {result=e.what();}
@@ -324,21 +324,40 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     {std::lock_guard<std::mutex> l(mx);message=p.live ? "Live" : "Replay";}
     int applied_bw=p.bandwidth,applied_gain=p.rtl.gain_tenths,applied_if=p.rtl.if_db.value_or(2);
     const auto& calibration=p.scale.calibration;
-    auto power_offset=calibration.offset_for(rtl ? rtl->applied_gains() : p.recorded_gain);
+    const auto device=rtl && !p.power_offsets.empty() ? rtl->calibration_device_id() : std::string{};
+    auto profile=power_profile_key(device,p.rtl,applied_bw);
+    auto resolve_offset=[&]{
+        const auto gain=rtl ? rtl->applied_gains() : p.recorded_gain;
+        const auto key=power_gain_key(profile,gain);
+        const auto point=p.power_offsets.find(key);
+        return point!=p.power_offsets.end() ? std::optional<double>(point->second) : calibration.offset_for(gain);
+    };
+    auto power_offset=resolve_offset();
     bool reset_spectrum=false;
     bool retuning=false;
     while(!stopping) {
         if(rtl && frequency.load()!=p.rtl.channel){retuning=true;break;}
         int bw=bandwidth.load(),gain=rf_gain.load(),db=if_gain.load();
-        if(rf && bw!=applied_bw){rf->set_bandwidth(bw);applied_bw=bw;}
+        if(rf && bw!=applied_bw){
+            rf->set_bandwidth(bw);applied_bw=bw;
+            profile=power_profile_key(device,p.rtl,applied_bw);
+            const auto next=resolve_offset();
+            if(next!=power_offset){
+                power_offset=next;
+                reset_spectrum=true;
+            }
+        }
         const bool if_changed=rtl && rtl->has_if_gain() && db!=applied_if;
         if(rtl && (gain!=applied_gain || if_changed)){
             const auto if_db=db>=3 ? std::optional<int>(db) : std::nullopt;
-            if(calibration.gain_specific()){
+            const auto first=p.power_offsets.lower_bound(profile);
+            const bool calibrated_profile=!profile.empty() && first!=p.power_offsets.end() &&
+                first->first.compare(0,profile.size(),profile)==0;
+            if(calibration.gain_specific() || calibrated_profile){
                 rtl->restart_with_gains(gain,if_db);
                 rf.emplace(p.rate,p.rtl.offset,bw);
                 reset_spectrum=true;
-                power_offset=calibration.offset_for(rtl->applied_gains());
+                power_offset=resolve_offset();
             } else {
                 if(gain!=applied_gain) rtl->set_gain(gain);
                 if(if_changed) rtl->set_if_gain(if_db);

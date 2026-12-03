@@ -52,10 +52,10 @@ build-make/gui/i18n/translations.cpp: build-make/gui/i18n/dmr_analyzer_de.qm
 	$(QT_RCC) --name dmr_translations $(@D)/translations.qrc -o $@
 build-make/gui/i18n/translations.o: build-make/gui/i18n/translations.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -fPIC -c $< -o $@
-build-make/dmr_analyzer: build-make/gui/main.o build-make/gui/session.o build-make/gui/i18n/translations.o build-make/src/rtl_input.o build-make/libdmr_core.a
+build-make/dmr_analyzer: build-make/gui/main.o build-make/gui/session.o build-make/gui/power_calibration.o build-make/gui/i18n/translations.o build-make/src/rtl_input.o build-make/libdmr_core.a
 	$(CXX) $(LDFLAGS) $^ $(shell pkg-config --libs $(QT_PACKAGES)) -pthread -ldl -o $@
--include build-make/gui/main.d build-make/gui/session.d
+-include build-make/gui/main.d build-make/gui/session.d build-make/gui/power_calibration.d
 .PHONY: gui
-build-make/test_session: build-make/tests/test_session.o build-make/gui/session.o build-make/src/rtl_input.o build-make/libdmr_core.a
+build-make/test_session: build-make/tests/test_session.o build-make/gui/session.o build-make/gui/power_calibration.o build-make/src/rtl_input.o build-make/libdmr_core.a
 	$(CXX) $(LDFLAGS) $^ -pthread -ldl -o $@
 -include build-make/tests/test_session.d

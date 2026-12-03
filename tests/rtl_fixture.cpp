@@ -1,6 +1,8 @@
-// Test-only librtlsdr ABI double. Built in the reference test's temporary directory.
+// Test-only librtlsdr ABI double for replay and power calibration.
 #include <atomic>
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -8,11 +10,21 @@
 #include <vector>
 #include <cstdint>
 struct Radio {std::atomic<bool> stop{false}; int rate{},ppm{},gain{},if_gain[6]{}; uint32_t hz{};};
+static bool calibration_mode() {
+    const auto* mode=std::getenv("RTL_FIXTURE_MODE");
+    return mode && std::strcmp(mode,"calibration")==0;
+}
 extern "C" {
 uint32_t rtlsdr_get_device_count(){return 1;}
 const char* rtlsdr_get_device_name(uint32_t){return "fixture";}
 int rtlsdr_open(Radio** dev,uint32_t index){if(index) return -1; *dev=new Radio;return 0;}
 int rtlsdr_close(Radio* dev){delete dev;return 0;}
+int rtlsdr_get_usb_strings(Radio*,char* manufacturer,char* product,char* serial) {
+    std::strcpy(manufacturer,"Test");
+    std::strcpy(product,"Calibration");
+    std::strcpy(serial,"1");
+    return 0;
+}
 int rtlsdr_set_freq_correction(Radio* d,int ppm){d->ppm=ppm;return 0;}
 int rtlsdr_set_sample_rate(Radio* d,uint32_t rate){d->rate=rate;return 0;}
 int rtlsdr_set_center_freq(Radio* d,uint32_t hz){d->hz=hz;return 0;}
@@ -31,6 +43,7 @@ int rtlsdr_set_tuner_if_gain(Radio* d,int stage,int gain){
     d->if_gain[i]=gain;return 0;
 }
 int rtlsdr_reset_buffer(Radio* d){
+    if(calibration_mode()){d->stop=false;return 0;}
     int sum=0;for(auto g:d->if_gain) sum+=g;
     if(d->stop) {
         if(d->hz==438325000u+96000) {
@@ -46,7 +59,22 @@ int rtlsdr_cancel_async(Radio* d){d->stop=true;return 0;}
 int rtlsdr_read_async(Radio* d,void(*cb)(unsigned char*,uint32_t,void*),void* ctx,uint32_t,uint32_t len){
     auto mode=std::getenv("RTL_FIXTURE_MODE");
     std::vector<unsigned char> buf(len,128);
-    if (mode && std::strcmp(mode,"overflow")==0) {
+    if(calibration_mode()) {
+        int phase=0;
+        const double strength=d->gain==250 ? 1.4 : .125;
+        const int tone_hz=d->gain==0 ? 5000 : 1000;
+        const double step=2*std::acos(-1.)*(tone_hz-96000)/d->rate;
+        auto quantize=[](double x){return std::clamp(std::lround(127.5+128*x),0l,255l);};
+        while(!d->stop) {
+            for(size_t i=0;i<buf.size();i+=2){
+                buf[i]=quantize(strength*std::cos(step*phase));
+                buf[i+1]=quantize(strength*std::sin(step*phase));
+                phase=(phase+1)%d->rate;
+            }
+            cb(buf.data(),buf.size(),ctx);
+            std::this_thread::sleep_for(std::chrono::microseconds(500000*len/d->rate));
+        }
+    } else if (mode && std::strcmp(mode,"overflow")==0) {
         buf.resize(2*1024*1024);cb(buf.data(),buf.size(),ctx);
     } else {
         FILE* input=std::fopen(std::getenv("RTL_FIXTURE_IQ"),"rb");

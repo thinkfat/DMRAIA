@@ -13,9 +13,11 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QProgressDialog>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -23,6 +25,7 @@
 #include <QVBoxLayout>
 #include <QFile>
 #include <QMap>
+#include <future>
 #include <limits>
 
 class Window : public QWidget {
@@ -67,7 +70,8 @@ class Window : public QWidget {
     Plots* plots=new Plots(scale);
     QComboBox *source=new QComboBox,*slot=new QComboBox;
     QLineEdit* path=new QLineEdit;
-    QPushButton *browse=new QPushButton("…"),*run=new QPushButton(tr("Start"));
+    QPushButton *browse=new QPushButton("…"),*run=new QPushButton(tr("Start")),
+                *calibrate=new QPushButton(tr("Calibrate power…"));
     QSpinBox *index=new QSpinBox,*bw=new QSpinBox,*gate=new QSpinBox;
     QDoubleSpinBox *freq=new QDoubleSpinBox;
     QComboBox *gain=new QComboBox,*ifgain=new QComboBox;
@@ -78,6 +82,84 @@ class Window : public QWidget {
     QLabel *state=new QLabel,*values=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
     QTimer refresh,pump;
     bool live() const{return source->currentIndex()==0;}
+    dmr::RtlSettings rtlSettings(const ReceiverConfig& cfg) const {
+        dmr::RtlSettings rtl;
+        rtl.rate=cfg.rate;rtl.offset=cfg.offset;rtl.ppm=cfg.ppm;
+        rtl.channel=uint32_t(std::llround(freq->value()*1e6));rtl.index=index->value();
+        rtl.gain_tenths=rf_requested;if(if_requested>=3)rtl.if_db=if_requested;
+        return rtl;
+    }
+    dmr::PowerOffsets automaticPowerOffsets() {
+        dmr::PowerOffsets result;
+        settings.beginGroup("power_calibration");
+        for(const auto& key:settings.childKeys()){
+            bool ok=false;
+            const auto offset=settings.value(key).toDouble(&ok);
+            if(ok && std::isfinite(offset)) result.emplace(key.toStdString(),offset);
+        }
+        settings.endGroup();
+        return result;
+    }
+    void calibratePower() {
+        const auto title=tr("Power calibration");
+        try {
+            const auto rtl=rtlSettings(ReceiverConfig::load());
+            const auto bandwidth=bw->value();
+            bool confirmed=false;
+            const double level=QInputDialog::getDouble(this,title,
+                tr("Feed a continuous unmodulated carrier at the selected channel frequency.\n"
+                   "Enter its power at the RTL-SDR input (dBm).\n"
+                   "The analyzer measures every RF gain at the selected IF gain."),
+                settings.value("gui/power_calibration_reference_dbm",-75.).toDouble(),
+                -160.,0.,2,&confirmed);
+            if(!confirmed) return;
+            QProgressDialog dialog(tr("Opening RTL-SDR…"),tr("Cancel"),0,0,this);
+            dialog.setWindowTitle(title);
+            dialog.setAutoClose(false);
+            dialog.setAutoReset(false);
+            dmr::CalibrationProgress progress;
+            auto work=std::async(std::launch::async,[&]{
+                return dmr::calibrate_power(rtl,bandwidth,level,progress);
+            });
+            QTimer poll;
+            connect(&poll,&QTimer::timeout,&dialog,[&]{
+                if(work.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+                    dialog.accept();
+                } else if(const int total=progress.total.load()){
+                    const int done=progress.done.load();
+                    dialog.setMaximum(total);
+                    dialog.setValue(done);
+                    dialog.setLabelText(tr("Measured RF gain settings %L1 of %L2").arg(done).arg(total));
+                }
+            });
+            poll.start(80);
+            if(dialog.exec()!=QDialog::Accepted){
+                progress.cancel=true;
+                return;
+            }
+            const auto result=work.get();
+            if(result.failure==dmr::CalibrationFailure::device_id)
+                throw std::runtime_error(tr("The RTL-SDR USB serial number could not be read.").toStdString());
+            if(result.failure==dmr::CalibrationFailure::no_samples)
+                throw std::runtime_error(tr("The RTL-SDR did not supply enough IQ samples.").toStdString());
+            if(result.offsets.empty()){
+                QMessageBox::warning(this,title,tr("No gain setting produced a usable reference. "
+                    "Check the carrier frequency and level, then try again."));
+                return;
+            }
+            for(const auto& [key,offset]:result.offsets)
+                settings.setValue("power_calibration/"+QString::fromStdString(key),offset);
+            settings.setValue("gui/power_calibration_reference_dbm",level);
+            settings.sync();
+            if(settings.status()!=QSettings::NoError)
+                throw std::runtime_error(tr("Could not save power calibration to %1.").arg(settings.fileName()).toStdString());
+            QMessageBox::information(this,title,tr("Saved %L1 of %L2 RF gain settings. "
+                "You can repeat the sweep at another reference power to cover more settings.")
+                .arg(result.offsets.size()).arg(result.total));
+        } catch(const std::exception& e) {
+            QMessageBox::warning(this,title,sessionMessage(e.what()));
+        }
+    }
     static QMap<QByteArray,QByteArray> metadata(const QString& file) {
         QFile side(file+".txt");
         QMap<QByteArray,QByteArray> meta;
@@ -123,6 +205,7 @@ class Window : public QWidget {
         const bool running=session.running();
         source->setEnabled(!running);
         index->setEnabled(live() && !running);freq->setEnabled(live());
+        calibrate->setEnabled(live() && !running);
         gain_controls(running);
         browse->setEnabled(!live() && !running);path->setEnabled(!live() && !running);
         bw->setEnabled(raw);
@@ -152,7 +235,10 @@ class Window : public QWidget {
             try {
                 const auto cfg=ReceiverConfig::load();
                 p.rate=cfg.rate;p.rtl.offset=cfg.offset;
-                if(p.live) p.rtl.ppm=cfg.ppm;
+                if(p.live) {
+                    p.rtl=rtlSettings(cfg);
+                    p.power_offsets=automaticPowerOffsets();
+                }
                 else {
                     auto meta=metadata(path->text());
                     p.recorded_gain={gainSetting(meta.value("rf_gain_db"),10),
@@ -168,9 +254,7 @@ class Window : public QWidget {
             } catch(const std::exception& e){QMessageBox::warning(this,tr("Reception"),QString::fromUtf8(e.what()));return;}
         }
         p.bandwidth=bw->value();p.rtl.rate=p.rate;
-        p.rtl.channel=uint32_t(std::llround(freq->value()*1e6));p.rtl.index=index->value();
-        p.rtl.gain_tenths=rf_requested;if(if_requested>=3)p.rtl.if_db=if_requested;
-        audio.close();audio_initialized=false;session.start(p);plots->set({});
+        audio.close();audio_initialized=false;session.start(std::move(p));plots->set({});
         display();
     }
     void reopen_audio() {
@@ -235,6 +319,7 @@ public:
         source->setObjectName("source");index->setObjectName("deviceIndex");
         gain->setObjectName("rfGain");ifgain->setObjectName("ifGain");
         path->setObjectName("inputFile");run->setObjectName("start");slot->setObjectName("timeslot");
+        calibrate->setObjectName("calibratePower");
         state->setObjectName("receptionState");lane2->setObjectName("ts2");
         setWindowTitle(tr("DMR Air Interface Analyzer"));resize(1420,880);
         auto* layout=new QHBoxLayout(this);layout->addWidget(plots,2);
@@ -251,6 +336,7 @@ public:
         ifgain->setPlaceholderText(gain->placeholderText());
         form->addRow(tr("RF gain (dB)"),gain);
         form->addRow(tr("E4000 IF (dB)"),ifgain);
+        form->addRow(calibrate);
         bool rf_ok=false,if_ok=false;
         const double saved_rf=settings.value("gui/rf_gain_db").toDouble(&rf_ok);
         const bool has_if_total=settings.contains("gui/if_gain_total_db");
@@ -269,6 +355,7 @@ public:
         for(auto* label:{state,values,lane1,lane2}){label->setWordWrap(true);column->addWidget(label);}
         column->addStretch();
         connect(browse,&QPushButton::clicked,this,[this]{fileSelected(QFileDialog::getOpenFileName(this,tr("Open IQ file")));});
+        connect(calibrate,&QPushButton::clicked,this,&Window::calibratePower);
         connect(source,&QComboBox::currentIndexChanged,this,[this]{controls();});
         connect(index,&QSpinBox::valueChanged,this,[this]{controls();});
         connect(run,&QPushButton::clicked,this,[this]{

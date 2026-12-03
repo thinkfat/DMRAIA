@@ -1,5 +1,6 @@
 #pragma once
 #include "modulation.hpp"
+#include "power_calibration.hpp"
 #include "rtl_input.hpp"
 #include "spectrum.hpp"
 #include "slot_state.hpp"
@@ -35,6 +36,7 @@ struct InputProfile {
     int rate=64000, bandwidth=12000;
     RtlSettings rtl;
     RtlGainLevels recorded_gain;
+    PowerOffsets power_offsets;
 };
 struct DisplayFrame {
     uint64_t samples=0,bursts=0;

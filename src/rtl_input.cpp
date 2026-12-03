@@ -231,6 +231,23 @@ RtlGains RtlInput::gains() const {
 void RtlInput::set_gain(int value) {impl->set_gain(value);}
 void RtlInput::set_if_gain(std::optional<int> value) {impl->set_if_gain(value,true);}
 RtlGainLevels RtlInput::applied_gains() const {return {impl->applied_rf,impl->applied_if};}
+std::string RtlInput::calibration_device_id() const {
+    using UsbStrings=int(*)(Dev,char*,char*,char*);
+    auto strings=reinterpret_cast<UsbStrings>(dlsym(impl->api.lib.handle,"rtlsdr_get_usb_strings"));
+    std::array<char,256> manufacturer{},product{},serial{};
+    if(!strings || strings(impl->dev.get(),manufacturer.data(),product.data(),serial.data()) || !serial[0])
+        return {};
+    std::string id=std::to_string(impl->type);
+    for(const auto* field:{&manufacturer,&product,&serial}){
+        id+='-';
+        for(unsigned char c:*field){
+            if(!c) break;
+            constexpr char hex[]="0123456789abcdef";
+            id+=hex[c>>4];id+=hex[c&15];
+        }
+    }
+    return id;
+}
 void RtlInput::restart_with_gains(int gain,std::optional<int> db) {
     auto& s=*impl;
     s.stop();
