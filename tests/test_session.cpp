@@ -11,6 +11,7 @@ int main(int argc,char** argv) {
     if(argc==2 && std::string(argv[1])=="--live-controls"){
         dmr::InputProfile p;
         p.live=p.cu8=true;p.rate=p.rtl.rate;p.rtl.channel=438312500;
+        p.scale.calibration={-35.,{192,21}};
         dmr::Session s;s.start(p);
         auto wait=[&](auto condition){
             auto deadline=std::chrono::steady_clock::now()+5s;
@@ -21,7 +22,7 @@ int main(int argc,char** argv) {
             }
             throw std::runtime_error("Live control test: "+s.state());
         };
-        wait([](const auto& f){return f.samples>20000;});
+        wait([](const auto& f){return f.samples>20000 && f.power_calibration_offset_db==-35.;});
         const auto gains=s.tuner_gains();
         require(gains && gains->rf_tenths==std::vector<int>{0,192,250} &&
                 gains->applied_rf_tenths==192,"RF gain capabilities");
@@ -29,7 +30,13 @@ int main(int argc,char** argv) {
                 gains->if_db.front()==3 && gains->if_db.back()==56,"E4000 IF gain capabilities");
         require(dmr::RtlInput::legacy_if_gain_total(30)==29,"Legacy IF gain migration");
         s.bandwidth=10000;s.threshold=-65;s.rf_gain=250;s.if_gain=30;
-        auto previous=wait([](const auto& f){return f.samples>80000;});
+        auto uncalibrated=wait([](const auto& f){return f.samples>80000 && !f.power_calibration_offset_db;});
+        s.rf_gain=192;s.if_gain=2;
+        auto calibrated=wait([&](const auto& f){
+            return f.samples>uncalibrated && f.power_calibration_offset_db==-35.;
+        });
+        s.rf_gain=250;s.if_gain=30;
+        auto previous=wait([&](const auto& f){return f.samples>calibrated && !f.power_calibration_offset_db;});
         s.frequency=438325000;
         wait([&](const auto& f){return f.samples>0 && f.samples<previous;});
         s.stop();

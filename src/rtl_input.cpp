@@ -103,6 +103,7 @@ struct RtlInput::Impl {
     std::vector<int> values;
     unsigned device_index;
     int type=0,applied_rf=0;
+    std::optional<int> applied_if;
     int set_gain(int requested) {
         int gain=*std::min_element(values.begin(),values.end(),[&](int a,int b){
             return std::abs(a-requested)<std::abs(b-requested);});
@@ -124,6 +125,7 @@ struct RtlInput::Impl {
         auto apply=api.lib.load<int(*)(Dev,int,int)>("rtlsdr_set_tuner_if_gain");
         for (int i=5;i>=0;--i)
             checked(apply(dev.get(),i+1,10*stages[i]),"rtlsdr_set_tuner_if_gain");
+        applied_if=total;
         return total;
     }
     explicit Impl(const RtlSettings& s):device_index(s.index) {
@@ -189,6 +191,12 @@ struct RtlInput::Impl {
         }
         lock.unlock(); worker.join();
     }
+    void reset_stream() {
+        checked(api.lib.load<int(*)(Dev)>("rtlsdr_reset_buffer")(dev.get()),"rtlsdr_reset_buffer");
+        head=used=0;
+        stopping=finished=false;
+        start_stream();
+    }
     ~Impl() {stop();}
 };
 RtlInput::RtlInput(const RtlSettings& s):impl(std::make_unique<Impl>(s)) {}
@@ -222,6 +230,15 @@ RtlGains RtlInput::gains() const {
 }
 void RtlInput::set_gain(int value) {impl->set_gain(value);}
 void RtlInput::set_if_gain(std::optional<int> value) {impl->set_if_gain(value,true);}
+RtlGainLevels RtlInput::applied_gains() const {return {impl->applied_rf,impl->applied_if};}
+void RtlInput::restart_with_gains(int gain,std::optional<int> db) {
+    auto& s=*impl;
+    s.stop();
+    if(s.fault) throw std::runtime_error(s.fault);
+    s.set_gain(gain);
+    if(has_if_gain()) s.set_if_gain(db,true);
+    s.reset_stream();
+}
 void RtlInput::retune(uint32_t channel,int offset) {
     auto& s=*impl;
     const int64_t hz=int64_t(channel)+offset;
@@ -229,10 +246,7 @@ void RtlInput::retune(uint32_t channel,int offset) {
     s.stop();
     if(s.fault) throw std::runtime_error(s.fault);
     s.setting("rtlsdr_set_center_freq",uint32_t(hz));
-    checked(s.api.lib.load<int(*)(Dev)>("rtlsdr_reset_buffer")(s.dev.get()),"rtlsdr_reset_buffer");
-    s.head=s.used=0;
-    s.stopping=s.finished=false;
-    s.start_stream();
+    s.reset_stream();
 }
 void RtlInput::report() const {
     std::lock_guard<std::mutex> lock(impl->mx);

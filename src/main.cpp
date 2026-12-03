@@ -279,18 +279,23 @@ void replay(const Options& o) {
     if (!o.capture.empty()) {
         capture=make_unique<OutputFile>(o.capture);
         capture_info=make_unique<OutputFile>(o.capture.string()+".txt");
-        ostringstream info;
-        info<<"format=cu8\nsample_rate="<<o.raw_rate<<"\nchannel_hz="<<o.live->channel
-            <<"\ntuner_hz="<<int64_t(o.live->channel)+*o.tuner_offset
-            <<"\nfrequency_correction_ppm="<<o.live->ppm<<"\ntuner_offset_hz="<<*o.tuner_offset<<"\nchannel_bw_hz="<<o.channel_bw.value_or(12000)
-            <<"\nreplay_options=--raw-format cu8 --raw-rate "<<o.raw_rate<<" --tuner-offset "
-            <<*o.tuner_offset<<" --channel-bw "<<o.channel_bw.value_or(12000)<<"\n";
-        auto text=info.str(); capture_info->write(text.data(),text.size()); capture_info->close();
     }
     unique_ptr<dmr::RtlInput> receiver;
     if (o.live) {
         std::signal(SIGINT,interrupt_live); std::signal(SIGTERM,interrupt_live);
         receiver=make_unique<dmr::RtlInput>(*o.live);
+    }
+    if (capture_info) {
+        const auto gain=receiver->applied_gains();
+        ostringstream info;
+        info<<"format=cu8\nsample_rate="<<o.raw_rate<<"\nchannel_hz="<<o.live->channel
+            <<"\ntuner_hz="<<int64_t(o.live->channel)+*o.tuner_offset
+            <<"\nfrequency_correction_ppm="<<o.live->ppm<<"\ntuner_offset_hz="<<*o.tuner_offset<<"\nchannel_bw_hz="<<o.channel_bw.value_or(12000)
+            <<"\nrf_gain_db="<<gain.rf_tenths.value()/10.<<'\n';
+        if (gain.if_db) info<<"if_gain_db="<<*gain.if_db<<'\n';
+        info<<"replay_options=--raw-format cu8 --raw-rate "<<o.raw_rate<<" --tuner-offset "
+            <<*o.tuner_offset<<" --channel-bw "<<o.channel_bw.value_or(12000)<<"\n";
+        auto text=info.str(); capture_info->write(text.data(),text.size()); capture_info->close();
     }
     uint64_t live_pairs=0,limit=uint64_t(o.seconds)*o.raw_rate;
     double dsp_total=0;

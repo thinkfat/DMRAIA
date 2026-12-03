@@ -39,8 +39,8 @@
             <translation>Kanalleistung (±%L1 kHz)   —</translation>
         </message>
         <message>
-            <source>Channel power (±%L1 kHz)  %L2 dBFS</source>
-            <translation>Kanalleistung (±%L1 kHz)  %L2 dBFS</translation>
+            <source>Channel power (±%L1 kHz)  %L2 %3</source>
+            <translation>Kanalleistung (±%L1 kHz)  %L2 %3</translation>
         </message>
         <message>
             <source>    Δf (RX)  %L1 Hz</source>
@@ -59,8 +59,8 @@ Außerkanalleistung (rauschkorrigiert)  %L4 dBc%5</translation>
             <translation>    [ACP nahe Rauschgrenze]</translation>
         </message>
         <message>
-            <source>Channel spectrum · dBFS/Hz</source>
-            <translation>Kanalspektrum · dBFS/Hz</translation>
+            <source>Channel spectrum · %1</source>
+            <translation>Kanalspektrum · %1</translation>
         </message>
         <message>
             <source>Channel offset (kHz)</source>

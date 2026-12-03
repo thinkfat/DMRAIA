@@ -37,7 +37,9 @@ def test_rtl(binary, root, session, with_audio):
     result=live(out,["--seconds","19"])
     assert "voice_bursts=84 " in result.stdout and "dropped_pairs=0" in result.stderr,result
     assert (out/"rx.cu8").read_bytes()==iq.read_bytes()[:19*256000*2]
-    assert "replay_options=--raw-format cu8 --raw-rate 256000 --tuner-offset 96000 --channel-bw 12000" in (out/"rx.cu8.txt").read_text()
+    metadata=(out/"rx.cu8.txt").read_text()
+    assert "replay_options=--raw-format cu8 --raw-rate 256000 --tuner-offset 96000 --channel-bw 12000" in metadata
+    assert "\nrf_gain_db=19.2\nif_gain_db=21\n" in metadata
     replay=folder/"file"
     replay.mkdir()
     r=subprocess.run([binary,out/"rx.cu8","--raw-rate","256000","--raw-format","cu8",*wav(replay/"a.wav"),

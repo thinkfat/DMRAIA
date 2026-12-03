@@ -18,6 +18,9 @@ struct RtlGains {
     int applied_rf_tenths;
     std::optional<int> default_if_db;
 };
+struct RtlGainLevels {
+    std::optional<int> rf_tenths, if_db;
+};
 class RtlInput {
 public:
     static void list();
@@ -28,11 +31,13 @@ public:
     size_t read(unsigned char* dest,size_t capacity);
     void stop();
     void retune(uint32_t channel,int offset);
+    void restart_with_gains(int gain_tenths,std::optional<int> if_db);
     void set_gain(int gain_tenths);
     // A selected IF total is applied exactly. An empty value selects the default.
     void set_if_gain(std::optional<int> db);
     bool has_if_gain() const;
     RtlGains gains() const;
+    RtlGainLevels applied_gains() const;
     void report() const;
 private:
     struct Impl;

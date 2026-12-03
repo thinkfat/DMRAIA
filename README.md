@@ -121,11 +121,12 @@ The **Both** audio option plays TS1 on the left channel and TS2 on the right, wi
 
 ### Measurements and plots
 
-Power measurements are relative to the digital IQ scale. **dBFS** expresses
+By default, power measurements are relative to the digital IQ scale. **dBFS** expresses
 power relative to full scale, **dBFS/Hz** expresses power spectral density
 relative to that scale per hertz, and **dBc** expresses a power ratio relative
 to the measured channel power. Receiver gain and filtering affect these
-readings. An absolute reading in dBm requires a calibrated receiver.
+readings. An absolute reading in dBm requires a calibrated receiver. See
+[Power calibration](#power-calibration) to enable absolute units in the GUI.
 
 #### Spectrum and RF power
 
@@ -170,7 +171,8 @@ history. The color scale maps PSD to color with labeled 10 dB ticks.
 
 Hover over populated history to measure the mean PSD in a 10 × 10
 screen-pixel area. The measurement clips at the edges, averages in linear
-power, then converts to dBFS/Hz and marks the result on the color scale.
+power, then converts to the displayed density unit and marks the result on
+the color scale.
 The covered time and frequency span depend on the displayed plot size.
 
 #### 4FSK modulation and symbol timing
@@ -248,6 +250,63 @@ eye_trace_count=200
 The tuner offset keeps receiver DC away from the channel. Frequency correction is a signed integer in ppm and applies to the SDR hardware during live reception. Channel-filtered files always use 64 kS/s.
 
 The display noise floor sets the lower limit for both the spectrum and waterfall. It accepts integer values from −300 to −51 dBFS/Hz. The spectrum upper limit tracks the strongest visible bin with 8 dB of headroom, a minimum 10 dB span and a ceiling of 0 dBFS/Hz. The waterfall upper limit is fixed at −50 dBFS/Hz. The histogram maximum is the number of symbols per bin at the top of the plot. The deviation half-range sets the positive and negative axis limits for both the eye and histogram. The eye overlays up to `eye_trace_count` recent valid traces. Values from 1 to 2000 are accepted. Missing or invalid values use the default of 200.
+
+#### Power calibration
+
+The optional `power_calibration_offset_db` setting in the existing
+`[display]` section of `receiver.ini` adds a fixed correction to the GUI's
+power readings. The correction is the known RF power at the receiver input
+in dBm minus the analyzer's channel power reading in dBFS.
+
+1. Start with the calibration setting omitted. Fix the RF gain, IF gain
+   where applicable, sample rate, and receive profile you intend to use.
+2. Connect an RF signal generator through a cable and suitable attenuation.
+   Account for cable and attenuator losses to find the power at the RTL-SDR
+   input. Feed an unmodulated carrier near the tuned channel center. Choose a
+   level well above the noise and trigger threshold and below overload.
+3. Use the GUI's integrated **Channel power** reading. If the receiver
+   input is −80 dBm and the analyzer reports −45 dBFS, add this setting:
+
+   ```ini
+   [display]
+   power_calibration_offset_db=-35
+   power_calibration_rf_gain_db=19.2
+   power_calibration_if_gain_db=21
+   ```
+
+4. Restart the analyzer. Check a second generator level in the same setup.
+   A 10 dB change at the input should produce about 10 dB of change on the
+   display.
+
+With a matching calibration, channel power is displayed in **dBm**. The spectrum
+axis, waterfall color scale, and waterfall cursor readout use **dBm/Hz**.
+Remove the setting to return to **dBFS** and **dBFS/Hz**. Empty or invalid
+offsets also use digital units. The trigger threshold, configured display
+noise floor, and CLI exports use digital units. Relative measurements such
+as ACP and SNR keep their existing units.
+
+Both gain fields are optional. Set the RF field to the gain shown by the
+receiver in dB, with up to one decimal place. Set the IF field to the
+total IF gain in whole dB on E4000 tuners. Enter `21` for the E4000
+default and omit the IF field on tuners without adjustable IF gain.
+Every specified field must match the applied gain exactly. A mismatch,
+an invalid gain field, or an unknown required gain uses digital units.
+With both gain fields omitted, the offset applies as in the original
+offset-only configuration.
+
+When gain matching is configured, changing a live gain restarts USB
+sampling and starts a fresh spectrum and waterfall. This keeps samples
+from different gain settings out of the same power measurement. Returning
+to the reference gains restores the calibrated units. For raw replay,
+matching uses the `rf_gain_db` and `if_gain_db` fields in the recording's
+`.txt` sidecar, which new CLI captures record. A recording without the
+required metadata uses digital units.
+
+This is a single-point calibration at the receiver input. Recalibrate when
+changing the SDR, frequency range, sample rate, or receive profile. Use
+a calibration measured at the gain combination you want to use.
+It applies one correction across the spectrum, so accuracy away from the
+reference frequency depends on how flat the receive path is.
 
 ### Interface language
 

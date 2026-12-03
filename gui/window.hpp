@@ -23,6 +23,7 @@
 #include <QVBoxLayout>
 #include <QFile>
 #include <QMap>
+#include <limits>
 
 class Window : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(Window)
@@ -39,10 +40,30 @@ class Window : public QWidget {
         settings.setValue(name,fallback);
         return fallback;
     }
+    static std::optional<int> gainSetting(const QVariant& value,int scale=1) {
+        bool ok=false;
+        const double gain=value.toDouble(&ok)*scale;
+        const double rounded=std::round(gain);
+        if(ok && std::isfinite(gain) && std::abs(gain-rounded)<1e-6 &&
+           rounded>=std::numeric_limits<int>::min() && rounded<=std::numeric_limits<int>::max())
+            return int(rounded);
+        return {};
+    }
+    dmr::PowerCalibration powerCalibration() const {
+        bool ok=false;
+        const double offset=settings.value("display/power_calibration_offset_db").toDouble(&ok);
+        if(!ok || !std::isfinite(offset)) return {};
+        const auto rf=settings.value("display/power_calibration_rf_gain_db");
+        const auto iff=settings.value("display/power_calibration_if_gain_db");
+        const dmr::RtlGainLevels reference{gainSetting(rf,10),gainSetting(iff)};
+        if((rf.isValid() && !reference.rf_tenths) || (iff.isValid() && !reference.if_db)) return {};
+        return {offset,reference};
+    }
     const dmr::PlotScale scale{displaySetting("noise_floor_dbfs_hz",-110,-300,-51),
                                displaySetting("deviation_half_range_hz",4000,1,100000),
                                displaySetting("histogram_max_count",50,1,1000000),
-                               std::size_t(displaySetting("eye_trace_count",dmr::Modulation::default_eye_traces,1,2000))};
+                               std::size_t(displaySetting("eye_trace_count",dmr::Modulation::default_eye_traces,1,2000)),
+                               powerCalibration()};
     Plots* plots=new Plots(scale);
     QComboBox *source=new QComboBox,*slot=new QComboBox;
     QLineEdit* path=new QLineEdit;
@@ -134,6 +155,8 @@ class Window : public QWidget {
                 if(p.live) p.rtl.ppm=cfg.ppm;
                 else {
                     auto meta=metadata(path->text());
+                    p.recorded_gain={gainSetting(meta.value("rf_gain_db"),10),
+                                     gainSetting(meta.value("if_gain_db"))};
                     if(meta.contains("sample_rate"))p.rate=meta["sample_rate"].toInt();
                     if(meta.contains("tuner_offset_hz")){
                         bool ok=false;p.rtl.offset=meta["tuner_offset_hz"].toInt(&ok);

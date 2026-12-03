@@ -154,13 +154,13 @@ void Session::run(const InputProfile& p) {
     }
     while(receive(current,rtl.get(),file) && !stopping){
         current.rtl.channel=frequency.load();
-        rtl->retune(current.rtl.channel,current.rtl.offset);
         current.bandwidth=bandwidth.load();
         current.rtl.gain_tenths=rf_gain.load();
         rtl->set_gain(current.rtl.gain_tenths);
         int db=if_gain.load();
         current.rtl.if_db=db>=3 ? std::optional<int>(db) : std::nullopt;
         if(rtl->has_if_gain()) rtl->set_if_gain(current.rtl.if_db);
+        rtl->retune(current.rtl.channel,current.rtl.offset);
         std::lock_guard<std::mutex> lock(mx);
         audio.clear();frame.reset();
     }
@@ -176,7 +176,8 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     struct IqBlock {
         std::vector<float> channel,wide;
         int threshold;
-        bool final;
+        bool final,reset_spectrum;
+        std::optional<double> power_offset;
     };
     struct SymbolInput {
         std::vector<float> hz,power;
@@ -281,6 +282,11 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     uint64_t samples=0,published=0;
     DspStage<IqBlock> channel("dmr-channel",[&](IqBlock in){
         const size_t count=in.channel.size()/2;
+        if(in.reset_spectrum){
+            spec=Spectrum(raw,-75,p.scale.noise_floor,true);
+            rc=IQResampler{};
+            rw=IQResampler{};
+        }
         spec.set_threshold(in.threshold);
         rc.process(in.channel.data(),count,c48);
         if(raw) rw.process(in.wide.data(),count,w48);
@@ -298,6 +304,7 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
             f.samples=samples;
             f.has_spectrum=spec.last_spectrum_end!=0;
             f.channel_dbfs=spec.channel_dbfs;
+            f.power_calibration_offset_db=in.power_offset;
             f.spectrum=spec.dbfs_hz;
             f.bands=spec.metrics;
             size_t rows=std::min<uint64_t>(spec.rows,spec.history);
@@ -316,14 +323,27 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     uint64_t input_pairs=0;
     {std::lock_guard<std::mutex> l(mx);message=p.live ? "Live" : "Replay";}
     int applied_bw=p.bandwidth,applied_gain=p.rtl.gain_tenths,applied_if=p.rtl.if_db.value_or(2);
+    const auto& calibration=p.scale.calibration;
+    auto power_offset=calibration.offset_for(rtl ? rtl->applied_gains() : p.recorded_gain);
+    bool reset_spectrum=false;
     bool retuning=false;
     while(!stopping) {
         if(rtl && frequency.load()!=p.rtl.channel){retuning=true;break;}
         int bw=bandwidth.load(),gain=rf_gain.load(),db=if_gain.load();
         if(rf && bw!=applied_bw){rf->set_bandwidth(bw);applied_bw=bw;}
-        if(rtl && gain!=applied_gain){rtl->set_gain(gain);applied_gain=gain;}
-        if(rtl && rtl->has_if_gain() && db!=applied_if){
-            rtl->set_if_gain(db>=3 ? std::optional<int>(db) : std::nullopt);
+        const bool if_changed=rtl && rtl->has_if_gain() && db!=applied_if;
+        if(rtl && (gain!=applied_gain || if_changed)){
+            const auto if_db=db>=3 ? std::optional<int>(db) : std::nullopt;
+            if(calibration.gain_specific()){
+                rtl->restart_with_gains(gain,if_db);
+                rf.emplace(p.rate,p.rtl.offset,bw);
+                reset_spectrum=true;
+                power_offset=calibration.offset_for(rtl->applied_gains());
+            } else {
+                if(gain!=applied_gain) rtl->set_gain(gain);
+                if(if_changed) rtl->set_if_gain(if_db);
+            }
+            applied_gain=gain;
             applied_if=db;
         }
         size_t count;
@@ -336,15 +356,16 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
             if(!count) break;
         }
         if(p.cu8) for(size_t i=0;i<count*2;++i) iq[i]=(bytes[i]-127.5f)/128.f;
-        IqBlock input{{},{},threshold.load(),false};
+        IqBlock input{{},{},threshold.load(),false,reset_spectrum,power_offset};
         if(rf) rf->process(iq.data(),count,input.channel,&input.wide);
         else input.channel.assign(iq.begin(),iq.begin()+2*count);
         channel.push(std::move(input));
+        reset_spectrum=false;
         input_pairs+=count;
         if(!rtl) std::this_thread::sleep_until(start+std::chrono::microseconds(input_pairs*1000000/p.rate));
     }
     if(rtl && !retuning) rtl->stop();
-    channel.push({{},{},threshold.load(),true});
+    channel.push({{},{},threshold.load(),true,reset_spectrum,power_offset});
     channel.finish();
     symbols.finish();
     decoder.finish();

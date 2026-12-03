@@ -11,11 +11,22 @@
 #include <thread>
 
 namespace dmr {
+struct PowerCalibration {
+    std::optional<double> offset_db;
+    RtlGainLevels reference_gain;
+    bool gain_specific() const {return reference_gain.rf_tenths || reference_gain.if_db;}
+    std::optional<double> offset_for(const RtlGainLevels& gain) const {
+        if((reference_gain.rf_tenths && reference_gain.rf_tenths!=gain.rf_tenths) ||
+           (reference_gain.if_db && reference_gain.if_db!=gain.if_db)) return {};
+        return offset_db;
+    }
+};
 struct PlotScale {
     int noise_floor=-110;
     int deviation_hz=4000;
     int histogram_max=50;
     std::size_t eye_traces=Modulation::default_eye_traces;
+    PowerCalibration calibration;
 };
 struct InputProfile {
     PlotScale scale;
@@ -23,11 +34,13 @@ struct InputProfile {
     std::string file;
     int rate=64000, bandwidth=12000;
     RtlSettings rtl;
+    RtlGainLevels recorded_gain;
 };
 struct DisplayFrame {
     uint64_t samples=0,bursts=0;
     bool measuring=false,locked=false,has_spectrum=false;
     double channel_dbfs=0,correlation=0,snr=-999;
+    std::optional<double> power_calibration_offset_db;
     std::string pattern;
     ModulationReading modulation;
     double plot_center_hz=0;

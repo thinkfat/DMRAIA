@@ -33,7 +33,10 @@ int rtlsdr_set_tuner_if_gain(Radio* d,int stage,int gain){
 int rtlsdr_reset_buffer(Radio* d){
     int sum=0;for(auto g:d->if_gain) sum+=g;
     if(d->stop) {
-        if(d->hz!=438325000u+96000 || d->gain!=250 || sum!=300) return -3;
+        if(d->hz==438325000u+96000) {
+            if(d->gain!=250 || sum!=300) return -3;
+        } else if(d->hz!=438312500u+96000 ||
+                  (d->gain!=192 && d->gain!=250) || (sum!=210 && sum!=300)) return -3;
         d->stop=false;
         return 0;
     }

@@ -17,10 +17,10 @@ class Plots : public QWidget {
     QImage water,eye;
     const QColor bg{"#101823"},grid{"#344352"},ink{"#dce8f4"},trace{"#45d2da"};
     QRectF axes(QPainter& p,QRectF panel,const QString& title,const QString& unit,
-                QStringList xs,QStringList ys,int footer=0) {
+                QStringList xs,QStringList ys,int footer=0,int yLabelWidth=38) {
         p.fillRect(panel,bg);p.setPen(ink);
         p.drawText(panel.adjusted(1,4,-1,-1),Qt::AlignHCenter|Qt::AlignTop,title);
-        auto r=panel.adjusted(41,31,-18,-43-footer);
+        auto r=panel.adjusted(yLabelWidth+3,31,-18,-43-footer);
         for(int i=0;i<xs.size();++i){
             double x=r.left()+r.width()*i/(xs.size()-1);
             p.setPen(grid);p.drawLine(QPointF(x,r.top()),QPointF(x,r.bottom()));
@@ -29,7 +29,7 @@ class Plots : public QWidget {
         for(int i=0;i<ys.size();++i){
             double y=r.top()+r.height()*i/(ys.size()-1);
             p.setPen(grid);p.drawLine(QPointF(r.left(),y),QPointF(r.right(),y));
-            p.setPen(ink);p.drawText(QRectF(panel.left(),y-9,38,18),Qt::AlignRight|Qt::AlignVCenter,ys[i]);
+            p.setPen(ink);p.drawText(QRectF(panel.left(),y-9,yLabelWidth,18),Qt::AlignRight|Qt::AlignVCenter,ys[i]);
         }
         p.drawText(QRectF(r.left(),r.bottom()+20,r.width(),19),Qt::AlignCenter,unit);
         return r;
@@ -93,9 +93,16 @@ protected:
         double w=(width()-6)/2.,h=(height()-6)/2.;
         QStringList freq;
         for(double khz:{-12.5,-6.25,0.,6.25,12.5}) freq << locale().toString(khz);
+        // Keep the spectrum geometry and palette in digital units. Apply the
+        // calibration only to the values presented on the absolute power scale.
+        const auto calibration=frame ? frame->power_calibration_offset_db : scale.calibration.offset_for({});
+        const double offset=calibration.value_or(0.);
+        const QString powerUnit=calibration ? "dBm" : "dBFS";
+        const QString densityUnit=powerUnit+"/Hz";
         QString metrics=tr("Channel power (±%L1 kHz)   —").arg(6.25);
         if(frame && frame->has_spectrum){
-            metrics=tr("Channel power (±%L1 kHz)  %L2 dBFS").arg(6.25).arg(frame->channel_dbfs,0,'f',1);
+            metrics=tr("Channel power (±%L1 kHz)  %L2 %3").arg(6.25)
+                .arg(frame->channel_dbfs+offset,0,'f',1).arg(powerUnit);
             if(frame->modulation.inner>0)metrics+=tr("    Δf (RX)  %L1 Hz").arg(frame->modulation.offset,0,'f',0);
             if(frame->bands){
                 const auto& m=*frame->bands;
@@ -111,13 +118,29 @@ protected:
         const int firstTick=floor/10*10;
         const int tickCount=(-50-firstTick)/10+1;
         const int labelHeight=p.fontMetrics().height()+2;
-        const int labelWidth=p.fontMetrics().horizontalAdvance("−300")+6;
+        const auto waterfallLabel=[&](int db){
+            return calibration ? locale().toString(db+offset,'g',6) : QString::number(db);
+        };
+        const int labelWidth=std::max({p.fontMetrics().horizontalAdvance("−300"),
+                                       p.fontMetrics().horizontalAdvance(waterfallLabel(firstTick)),
+                                       p.fontMetrics().horizontalAdvance(waterfallLabel(-50))})+6;
         const double tickSpacing=std::max(1.,(w-41-18)*10/(-50-floor));
         const int labelRows=std::min(tickCount,int(std::ceil(labelWidth/tickSpacing)));
         int footer=std::max(18+(labelRows+1)*labelHeight,
                             p.fontMetrics().boundingRect(QRect(0,0,std::max(1,int(w)-16),1000),
                                                          flags,metrics).height()+8);
-        auto a=axes(p,{0,0,w,h},tr("Channel spectrum · dBFS/Hz"),tr("Channel offset (kHz)"),freq,{locale().toString(top,'f',1),locale().toString((top+floor)/2,'f',1),QString::number(floor)},footer);
+        const auto spectrumLabel=[&](double db){
+            const double level=db+offset;
+            return std::abs(level)<1000 ? locale().toString(level,'f',1) : locale().toString(level,'g',6);
+        };
+        const QStringList spectrumLabels={spectrumLabel(top),spectrumLabel((top+floor)/2),
+                                           calibration ? spectrumLabel(floor) : QString::number(floor)};
+        int spectrumLabelWidth=38;
+        if(calibration)
+            for(const auto& label:spectrumLabels)
+                spectrumLabelWidth=std::max(spectrumLabelWidth,p.fontMetrics().horizontalAdvance(label));
+        auto a=axes(p,{0,0,w,h},tr("Channel spectrum · %1").arg(densityUnit),
+                    tr("Channel offset (kHz)"),freq,spectrumLabels,footer,spectrumLabelWidth);
         p.drawText(QRectF(8,h-footer,w-16,footer),flags,metrics);
         auto b=axes(p,{w+6,0,w,h},tr("Waterfall"),tr("Channel offset (kHz)"),freq,{"0 s","10 s","20 s"},footer);
         static const QImage legend=[]{
@@ -137,17 +160,19 @@ protected:
             const double x=levelX(db);
             p.drawLine(QPointF(x,bar.bottom()),QPointF(x,bar.bottom()+4));
             const double y=bar.bottom()+5+(i%labelRows)*labelHeight;
-            p.drawText(QRectF(x-labelWidth/2.,y,labelWidth,labelHeight),
-                       Qt::AlignCenter,QString::number(db));
+            const double labelLeft=calibration ? std::clamp(x-labelWidth/2.,w+6,
+                std::max(w+6,width()-double(labelWidth))) : x-labelWidth/2.;
+            p.drawText(QRectF(labelLeft,y,labelWidth,labelHeight),
+                       Qt::AlignCenter,waterfallLabel(db));
         }
         QRectF populated(b.left(),b.top(),b.width(),b.height()*water.height()/dmr::Spectrum::history);
         auto level=hoverLevel(populated);
-        QString readout="dBFS/Hz";
+        QString readout=densityUnit;
         if(level){
             double x=levelX(*level);
             p.setPen(QPen(Qt::black,3));p.drawLine(QPointF(x,bar.top()-1),QPointF(x,bar.bottom()+1));
             p.setPen(QPen(Qt::white,1));p.drawLine(QPointF(x,bar.top()-1),QPointF(x,bar.bottom()+1));
-            readout=locale().toString(*level,'f',1)+" dBFS/Hz";
+            readout=spectrumLabel(*level)+" "+densityUnit;
         }
         p.setPen(ink);
         p.drawText(QRectF(bar.left(),bar.bottom()+5+labelRows*labelHeight,
