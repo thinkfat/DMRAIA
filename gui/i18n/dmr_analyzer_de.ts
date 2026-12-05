@@ -215,6 +215,34 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>Start capture</source>
+            <translation>Mitschnitt starten</translation>
+        </message>
+        <message>
+            <source>Stop capture</source>
+            <translation>Mitschnitt stoppen</translation>
+        </message>
+        <message>
+            <source>Starting IQ capture…</source>
+            <translation>IQ-Mitschnitt wird gestartet…</translation>
+        </message>
+        <message>
+            <source>Recording %1</source>
+            <translation>Mitschnitt läuft (%1)</translation>
+        </message>
+        <message>
+            <source>Saving IQ capture…</source>
+            <translation>IQ-Mitschnitt wird gespeichert…</translation>
+        </message>
+        <message>
+            <source>Saved %1</source>
+            <translation>%1 gespeichert</translation>
+        </message>
+        <message>
+            <source>IQ capture failed (%1)</source>
+            <translation>IQ-Mitschnitt fehlgeschlagen (%1)</translation>
+        </message>
+        <message>
             <source>Measurements</source>
             <translation>Messwerte</translation>
         </message>

@@ -111,6 +111,11 @@ void Session::start(InputProfile p) {
         std::string result;
         try {run(p); result=stopping ? "Stopped" : "End of file";}
         catch(const std::exception& e) {result=e.what();}
+        {
+            std::lock_guard<std::mutex> l(mx);
+            stopping=true;
+        }
+        finish_capture();
         {std::lock_guard<std::mutex> l(mx); message=result;}
         active=false;
     });
@@ -122,6 +127,56 @@ void Session::stop() {
 std::shared_ptr<const DisplayFrame> Session::snapshot() {std::lock_guard<std::mutex> l(mx);return frame;}
 std::shared_ptr<const RtlGains> Session::tuner_gains() {std::lock_guard<std::mutex> l(mx);return gains;}
 std::string Session::state() {std::lock_guard<std::mutex> l(mx);return message;}
+bool Session::start_capture(std::string file) {
+    std::lock_guard<std::mutex> l(mx);
+    const auto phase=capture_phase.load();
+    if(file.empty() || !active || stopping || !gains ||
+       phase==CapturePhase::starting || phase==CapturePhase::recording || phase==CapturePhase::stopping)
+        return false;
+    capture_path=std::move(file);
+    capture_error.clear();
+    capture_phase=CapturePhase::starting;
+    return true;
+}
+void Session::stop_capture() {
+    std::lock_guard<std::mutex> l(mx);
+    if(capture_phase==CapturePhase::starting || capture_phase==CapturePhase::recording)
+        capture_phase=CapturePhase::stopping;
+}
+CaptureStatus Session::capture_status() {
+    std::lock_guard<std::mutex> l(mx);
+    return {capture_phase.load(),capture_path,capture_error};
+}
+void Session::open_capture(const RtlSettings& rtl,int bandwidth,const RtlGainLevels& gain) {
+    const auto request=capture_status();
+    if(request.phase!=CapturePhase::starting) return;
+    try {
+        capture=std::make_unique<IqCapture>(request.file);
+        capture->describe(rtl,bandwidth,gain);
+        std::lock_guard<std::mutex> l(mx);
+        if(capture_phase==CapturePhase::starting) capture_phase=CapturePhase::recording;
+    } catch(const std::exception& e) {fail_capture(e);}
+}
+void Session::finish_capture() {
+    const auto phase=capture_phase.load();
+    if(!capture && phase!=CapturePhase::starting && phase!=CapturePhase::stopping) return;
+    try {
+        const bool saved=capture && capture->has_samples();
+        if(saved){
+            capture->close();
+            capture->keep();
+        }
+        capture.reset();
+        std::lock_guard<std::mutex> l(mx);
+        capture_phase=saved ? CapturePhase::saved : CapturePhase::idle;
+    } catch(const std::exception& e) {fail_capture(e);}
+}
+void Session::fail_capture(const std::exception& e) {
+    capture.reset();
+    std::lock_guard<std::mutex> l(mx);
+    capture_error=e.what();
+    capture_phase=CapturePhase::failed;
+}
 void Session::clear_audio() {std::lock_guard<std::mutex> l(mx);audio.clear();}
 size_t Session::take_audio(int16_t* dst,size_t n,int channels) {
     std::lock_guard<std::mutex> l(mx);
@@ -353,8 +408,13 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     bool reset_spectrum=false;
     bool retuning=false;
     while(!stopping) {
-        if(rtl && frequency.load()!=p.rtl.channel){retuning=true;break;}
         int bw=bandwidth.load(),gain=rf_gain.load(),db=if_gain.load();
+        const bool if_changed=rtl && rtl->has_if_gain() && db!=applied_if;
+        retuning=rtl && frequency.load()!=p.rtl.channel;
+        if(rtl && (capture_phase==CapturePhase::stopping ||
+                   (capture && (retuning || bw!=applied_bw || gain!=applied_gain || if_changed))))
+            finish_capture();
+        if(retuning) break;
         if(rf && bw!=applied_bw){
             rf->set_bandwidth(bw);applied_bw=bw;
             profile=power_profile_key(device,p.rtl,applied_bw);
@@ -364,7 +424,6 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
                 reset_spectrum=true;
             }
         }
-        const bool if_changed=rtl && rtl->has_if_gain() && db!=applied_if;
         if(rtl && (gain!=applied_gain || if_changed)){
             const auto if_db=db>=3 ? std::optional<int>(db) : std::nullopt;
             const auto first=p.power_offsets.lower_bound(profile);
@@ -383,7 +442,23 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
             applied_if=db;
         }
         size_t count;
-        if(rtl) {count=rtl->read(bytes.data(),bytes.size())/2;if(!count) continue;}
+        if(rtl) {
+            if(capture_phase==CapturePhase::starting){
+                open_capture(p.rtl,applied_bw,rtl->applied_gains());
+                if(capture && capture_phase==CapturePhase::recording){
+                    // Discard queued samples from before the recording's gain settings.
+                    rtl->restart_with_gains(applied_gain,applied_if>=3 ? std::optional<int>(applied_if) : std::nullopt);
+                    rf.emplace(p.rate,p.rtl.offset,applied_bw);
+                    reset_spectrum=true;
+                }
+            }
+            count=rtl->read(bytes.data(),bytes.size())/2;
+            if(!count) continue;
+            if(capture && capture_phase==CapturePhase::recording){
+                try {capture->write(bytes.data(),count*2);}
+                catch(const std::exception& e) {fail_capture(e);}
+            }
+        }
         else {
             int stride=p.cu8 ? 2 : 8;
             file.read(p.cu8 ? reinterpret_cast<char*>(bytes.data()) : reinterpret_cast<char*>(iq.data()),std::min(4096,p.rate/60)*stride);

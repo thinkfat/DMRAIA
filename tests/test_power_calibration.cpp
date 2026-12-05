@@ -1,9 +1,61 @@
 #include "../gui/window.hpp"
 #include <QTemporaryDir>
+#include <QElapsedTimer>
+#include <QThread>
 #include <chrono>
 #include <cstdio>
 
 namespace {
+bool test_capture(Window& window) {
+    auto* run=window.findChild<QPushButton*>("start");
+    auto* capture=window.findChild<QPushButton*>("captureIq");
+    auto* gain=window.findChild<QComboBox*>("rfGain");
+    auto wait=[](auto ready){
+        QElapsedTimer timer;
+        timer.start();
+        while(timer.elapsed()<3000){
+            QApplication::processEvents();
+            if(ready()) return true;
+            QThread::msleep(10);
+        }
+        return false;
+    };
+    if(!run || !capture || !gain || capture->isEnabled()) return false;
+    const QDir output=QDir::current();
+    auto recordings=[&]{return output.entryList({"dmr-iq-*.cu8"},QDir::Files);};
+    run->click();
+    if(!wait([&]{return capture->isEnabled();})) return false;
+    capture->click();
+    if(gain->isEnabled() || capture->text()!="Stop capture") return false;
+    if(!wait([&]{
+        const auto files=recordings();
+        return files.size()==1 && QFileInfo(output.filePath(files.front())).size()>8192;
+    })) return false;
+    capture->click();
+    if(!wait([&]{return capture->text()=="Start capture";}) || run->text()!="Stop") return false;
+    const auto first=output.filePath(recordings().front());
+    QFile data(first),sidecar(first+".txt");
+    if(!data.open(QIODevice::ReadOnly) || data.size()%2 || data.read(2)!=QByteArray::fromHex("9080") ||
+       !sidecar.open(QIODevice::ReadOnly)) return false;
+    const auto info=sidecar.readAll();
+    if(!info.contains("format=cu8\n") || !info.contains("sample_rate=256000\n") ||
+       !info.contains("channel_hz=438312500\n") || !info.contains("tuner_offset_hz=96000\n") ||
+       !info.contains("rf_gain_db=19.2\n") || !info.contains("if_gain_db=30\n")) return false;
+
+    capture->click();
+    if(!wait([&]{
+        const auto files=recordings();
+        return files.size()==2 && QFileInfo(output.filePath(files.back())).size()>8192;
+    })) return false;
+    run->click();
+    if(capture->isEnabled() || capture->text()!="Start capture" || recordings().size()!=2) return false;
+
+    Window replay(first);
+    auto* source=replay.findChild<QComboBox*>("source");
+    auto* state=replay.findChild<QLabel*>("receptionState");
+    return source && source->currentIndex()==2 && state && wait([&]{return state->text()=="End of file";});
+}
+
 bool run_dialogs(Window& window,bool cancel) {
     bool entered_reference=false,finished=false;
     QTimer answer;
@@ -89,5 +141,12 @@ int main(int argc,char** argv) {
     if(!displays_offset(session,offset)) return 8;
     session.frequency=input.rtl.channel+12500;
     if(!displays_offset(session,{})) return 9;
+    session.stop();
+    QTemporaryDir captureDir;
+    const auto previous=QDir::currentPath();
+    if(!captureDir.isValid() || !QDir::setCurrent(captureDir.path())) return 10;
+    const bool captured=test_capture(window);
+    QDir::setCurrent(previous);
+    if(!captured) return 11;
     return 0;
 }

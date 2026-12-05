@@ -109,6 +109,14 @@ build/dmr_analyzer tests/reference/inputs/dmr_voice_64ksps.cfile
 
 The file picker uses the capture's `.txt` sidecar, when present, for raw format and channel bandwidth. Raw replay uses the recorded rate and tuner offset when available and falls back to the receiver configuration. Real-time replay retains the final display at the end of the file.
 
+During RTL-SDR reception, **Start capture** records the raw input in the
+current working directory as `dmr-iq-YYYYMMDD-HHMMSS-mmm.cu8`. The app
+starts each capture with a fresh USB buffer and locks the frequency,
+bandwidth and gains until you stop recording. Use **Stop capture** to
+save the file while reception continues. Stopping reception also saves
+the capture. Open the `.cu8` file in the GUI to replay it and keep its
+`.cu8.txt` sidecar alongside it.
+
 Audio, timeslot selection, trigger threshold, centering, eye visibility and decision-level tracking can be changed during reception. Live reception also supports changing the channel, RF gain and E4000 IF gain. The frequency control steps in 250 Hz increments. Retuning keeps the device open and starts a new reception segment with fresh synchronization and cleared slot histories. RX bandwidth changes apply at a block boundary for live and raw IQ sources. Arrow controls apply immediately and typed values apply on confirmation. Source and device selection are locked during analysis.
 
 The RF gain menu lists the steps reported by librtlsdr for the selected

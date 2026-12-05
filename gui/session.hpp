@@ -1,5 +1,6 @@
 #pragma once
 #include "modulation.hpp"
+#include "iq_capture.hpp"
 #include "power_calibration.hpp"
 #include "rtl_input.hpp"
 #include "spectrum.hpp"
@@ -54,6 +55,14 @@ struct DisplayFrame {
     std::array<float,Spectrum::bins> spectrum{};
     std::optional<BandMetrics> bands;
 };
+enum class CapturePhase { idle, starting, recording, stopping, saved, failed };
+struct CaptureStatus {
+    CapturePhase phase;
+    std::string file,error;
+    bool busy() const {
+        return phase==CapturePhase::starting || phase==CapturePhase::recording || phase==CapturePhase::stopping;
+    }
+};
 class Session {
 public:
     static constexpr int both_downmix=4;
@@ -69,6 +78,9 @@ public:
     std::shared_ptr<const DisplayFrame> snapshot();
     std::shared_ptr<const RtlGains> tuner_gains();
     std::string state();
+    bool start_capture(std::string file);
+    void stop_capture();
+    CaptureStatus capture_status();
     bool running() const {return active.load();}
     static int audio_channels(int mode) {return mode==DMR_VOICE_BOTH || mode==both_downmix ? 2 : 1;}
     // Count and return value are frames; stereo frames are interleaved.
@@ -77,6 +89,9 @@ public:
 private:
     void run(const InputProfile&);
     bool receive(const InputProfile&,RtlInput*,std::ifstream&);
+    void open_capture(const RtlSettings&,int bandwidth,const RtlGainLevels&);
+    void finish_capture();
+    void fail_capture(const std::exception&);
     std::thread worker;
     std::atomic<bool> stopping{false},active{false};
     std::mutex mx;
@@ -85,5 +100,8 @@ private:
     std::shared_ptr<const DisplayFrame> frame;
     std::shared_ptr<const RtlGains> gains;
     std::string message="Ready";
+    std::atomic<CapturePhase> capture_phase{CapturePhase::idle};
+    std::string capture_path,capture_error;
+    std::unique_ptr<IqCapture> capture; // Receiver thread only.
 };
 }

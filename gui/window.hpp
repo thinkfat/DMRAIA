@@ -9,8 +9,11 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDateTime>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -72,6 +75,7 @@ class Window : public QWidget {
     QComboBox *source=new QComboBox,*slot=new QComboBox;
     QLineEdit* path=new QLineEdit;
     QPushButton *browse=new QPushButton("…"),*run=new QPushButton(tr("Start")),
+                *captureButton=new QPushButton(tr("Start capture")),
                 *calibrate=new QPushButton(tr("Calibrate power…"));
     QSpinBox *index=new QSpinBox,*bw=new QSpinBox,*gate=new QSpinBox;
     QDoubleSpinBox *freq=new QDoubleSpinBox;
@@ -81,6 +85,7 @@ class Window : public QWidget {
     QCheckBox *center=new QCheckBox(tr("Center plots")),*eye=new QCheckBox(tr("Show eye diagram")),
               *track=new QCheckBox(tr("Track decision levels")),*sound=new QCheckBox(tr("Audio"));
     QLabel *state=new QLabel,*syncState=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
+    QLabel* captureState=new QLabel;
     QLabel* modulationStatus=new QLabel;
     enum Measurement {
         elapsed,correlation,snr,carrierOffset,symmetricInner,symmetricOuter,rms,relativeRms,
@@ -210,12 +215,33 @@ class Window : public QWidget {
     void controls() {
         bool raw=source->currentIndex()!=1;
         const bool running=session.running();
+        const auto capture=session.capture_status();
         source->setEnabled(!running);
-        index->setEnabled(live() && !running);freq->setEnabled(live());
+        index->setEnabled(live() && !running);freq->setEnabled(live() && !capture.busy());
         calibrate->setEnabled(live() && !running);
         gain_controls(running);
+        if(capture.busy()){gain->setEnabled(false);ifgain->setEnabled(false);}
         browse->setEnabled(!live() && !running);path->setEnabled(!live() && !running);
-        bw->setEnabled(raw);
+        bw->setEnabled(raw && !capture.busy());
+        captureButton->setText(capture.busy() ? tr("Stop capture") : tr("Start capture"));
+        captureButton->setEnabled(live() && running && session.tuner_gains() &&
+                                  capture.phase!=dmr::CapturePhase::stopping);
+        const auto path=QString::fromStdString(capture.file);
+        const auto name=QFileInfo(path).fileName();
+        QString status;
+        switch(capture.phase){
+        case dmr::CapturePhase::idle: break;
+        case dmr::CapturePhase::starting: status=tr("Starting IQ capture…"); break;
+        case dmr::CapturePhase::recording: status=tr("Recording %1").arg(name); break;
+        case dmr::CapturePhase::stopping: status=tr("Saving IQ capture…"); break;
+        case dmr::CapturePhase::saved: status=tr("Saved %1").arg(name); break;
+        case dmr::CapturePhase::failed:
+            status=tr("IQ capture failed (%1)").arg(QString::fromStdString(capture.error));
+            break;
+        }
+        captureState->setText(status);
+        captureState->setToolTip(path);
+        captureState->setVisible(!status.isEmpty());
     }
     void fileSelected(const QString& file) {
         if(file.isEmpty())return;
@@ -416,6 +442,7 @@ public:
         source->setObjectName("source");index->setObjectName("deviceIndex");
         gain->setObjectName("rfGain");ifgain->setObjectName("ifGain");
         path->setObjectName("inputFile");run->setObjectName("start");slot->setObjectName("timeslot");
+        captureButton->setObjectName("captureIq");
         calibrate->setObjectName("calibratePower");
         state->setObjectName("receptionState");lane2->setObjectName("ts2");
         setWindowTitle(tr("DMR Air Interface Analyzer"));resize(1420,880);
@@ -450,7 +477,13 @@ public:
             if_requested=has_if_total ? saved_if : dmr::RtlInput::legacy_if_gain_total(saved_if);
         settings.setValue("gui/if_gain_total_db",if_requested);
         gate->setRange(-140,0);gate->setValue(-75);form->addRow(tr("Trigger threshold (dBFS)"),gate);
-        column->addWidget(run);
+        auto* receiveButtons=new QHBoxLayout;
+        receiveButtons->addWidget(run);
+        receiveButtons->addWidget(captureButton);
+        column->addLayout(receiveButtons);
+        captureState->setWordWrap(true);
+        captureState->setTextFormat(Qt::PlainText);
+        column->addWidget(captureState);
         slot->addItems({tr("Auto"),"TS1","TS2",tr("Both"),tr("Both - Downmix")});slot->setCurrentIndex(2);
         auto* audioRow=new QHBoxLayout;audioRow->addWidget(sound);audioRow->addWidget(slot);column->addLayout(audioRow);
         column->addWidget(audioState);column->addWidget(center);column->addWidget(eye);column->addWidget(track);
@@ -468,6 +501,14 @@ public:
         connect(run,&QPushButton::clicked,this,[this]{
             if(session.running()){session.stop();audio.close();display();}
             else start();
+        });
+        connect(captureButton,&QPushButton::clicked,this,[this]{
+            if(session.capture_status().busy()) session.stop_capture();
+            else {
+                const auto stamp=QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
+                session.start_capture(QDir::current().filePath("dmr-iq-"+stamp+".cu8").toStdString());
+            }
+            controls();
         });
         // Apply typed numbers when committed; arrow steps still act immediately.
         for(QAbstractSpinBox* box:std::array<QAbstractSpinBox*,3>{freq,bw,gate})
