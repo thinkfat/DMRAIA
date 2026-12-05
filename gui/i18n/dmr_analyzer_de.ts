@@ -35,28 +35,20 @@
     <context>
         <name>Plots</name>
         <message>
-            <source>Channel power (±%L1 kHz)   —</source>
-            <translation>Kanalleistung (±%L1 kHz)   —</translation>
-        </message>
-        <message>
-            <source>Channel power (±%L1 kHz)  %L2 %3</source>
-            <translation>Kanalleistung (±%L1 kHz)  %L2 %3</translation>
-        </message>
-        <message>
-            <source>    Δf (RX)  %L1 Hz</source>
-            <translation>    Δf (RX)  %L1 Hz</translation>
+            <source>Channel power (±%L1 kHz)  %2 %3</source>
+            <translation>Kanalleistung (±%L1 kHz)  %2 %3</translation>
         </message>
         <message>
             <source>
-OBW99 (±10 kHz)  %L1 kHz    ACP lower / upper  %L2 / %L3 dBc
-Out-of-channel power (noise-corrected)  %L4 dBc%5</source>
+OBW99 (±10 kHz)  %1 kHz    ACP lower / upper  %2 / %3 dBc
+Out-of-channel power (noise-corrected)  %4 dBc</source>
             <translation>
-OBW99 (±10 kHz)  %L1 kHz    ACP unten / oben  %L2 / %L3 dBc
-Außerkanalleistung (rauschkorrigiert)  %L4 dBc%5</translation>
+OBW99 (±10 kHz)  %1 kHz    ACP unten / oben  %2 / %3 dBc
+Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
         </message>
         <message>
-            <source>    [ACP near noise floor]</source>
-            <translation>    [ACP nahe Rauschgrenze]</translation>
+            <source>ACP near noise floor</source>
+            <translation>ACP nahe Rauschgrenze</translation>
         </message>
         <message>
             <source>Channel spectrum · %1</source>
@@ -223,6 +215,58 @@ Außerkanalleistung (rauschkorrigiert)  %L4 dBc%5</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>Measurements</source>
+            <translation>Messwerte</translation>
+        </message>
+        <message>
+            <source>Signal</source>
+            <translation>Signal</translation>
+        </message>
+        <message>
+            <source>Elapsed time</source>
+            <translation>Laufzeit</translation>
+        </message>
+        <message>
+            <source>Sync corre&#xAD;lation</source>
+            <translation>Sync-Korre&#xAD;lation</translation>
+        </message>
+        <message>
+            <source>Channel SNR</source>
+            <translation>Kanal-SNR</translation>
+        </message>
+        <message>
+            <source>Modulation</source>
+            <translation>Modulation</translation>
+        </message>
+        <message>
+            <source>Carrier offset</source>
+            <translation>Träger&#xAD;versatz</translation>
+        </message>
+        <message>
+            <source>Sym. fit (in / out)</source>
+            <translation>Sym. Hub (innen / außen)</translation>
+        </message>
+        <message>
+            <source>RMS (Hz / rel.)</source>
+            <translation>RMS (Hz / rel.)</translation>
+        </message>
+        <message>
+            <source>Inner tones (− / +)</source>
+            <translation>Innere Töne (− / +)</translation>
+        </message>
+        <message>
+            <source>Outer tones (− / +)</source>
+            <translation>Äußere Töne (− / +)</translation>
+        </message>
+        <message>
+            <source>Pair-center asym&#xAD;metry</source>
+            <translation>Asym&#xAD;metrie der Paar&#xAD;mitten</translation>
+        </message>
+        <message>
+            <source>Modulation readings held</source>
+            <translation>Modulationswerte gehalten</translation>
+        </message>
+        <message>
             <source>
 Talker Alias  %1</source>
             <translation>
@@ -285,6 +329,10 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Eye und Histogramm zentrieren</translation>
         </message>
         <message>
+            <source>Center plots</source>
+            <translation>Plots zentrieren</translation>
+        </message>
+        <message>
             <source>Show eye diagram</source>
             <translation>Eye anzeigen</translation>
         </message>
@@ -325,12 +373,6 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Kein Audiodecoder installiert</translation>
         </message>
         <message>
-            <source>%1  ·  %L2 s
-Sync %3  ·  Correlation %L4</source>
-            <translation>%1  ·  %L2 s
-Sync %3  ·  Korrelation %L4</translation>
-        </message>
-        <message>
             <source>Sync locked · measuring</source>
             <translation>Synchronisiert · Messung läuft</translation>
         </message>
@@ -341,28 +383,6 @@ Sync %3  ·  Korrelation %L4</translation>
         <message>
             <source>Searching</source>
             <translation>Suche</translation>
-        </message>
-        <message>
-            <source>
-
-Carrier offset  %L1 Hz
-Inner / outer deviation  %L2 / %L3 Hz
-RMS  %L4 Hz  ·  relative %L5%6</source>
-            <translation>
-
-Trägerversatz  %L1 Hz
-Innerer / äußerer Hub  %L2 / %L3 Hz
-RMS  %L4 Hz  ·  relativ %L5%6</translation>
-        </message>
-        <message>
-            <source>  (held)</source>
-            <translation>  (gehalten)</translation>
-        </message>
-        <message>
-            <source>
-Channel SNR  %L1 dB</source>
-            <translation>
-Kanal-SNR  %L1 dB</translation>
         </message>
         <message>
             <source>TS%1   %2
@@ -421,8 +441,8 @@ TG  %3     Quell-ID  %4</translation>
             <translation>Gerätevorgabe (%L1 dB)</translation>
         </message>
         <message>
-            <source>Available after starting the receiver</source>
-            <translation>Nach Empfangsstart verfügbar</translation>
+            <source>After starting</source>
+            <translation>Nach dem Start</translation>
         </message>
         <message>
             <source>Not supported</source>

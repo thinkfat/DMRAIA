@@ -12,6 +12,7 @@
 #include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QInputDialog>
 #include <QLabel>
@@ -77,9 +78,15 @@ class Window : public QWidget {
     QComboBox *gain=new QComboBox,*ifgain=new QComboBox;
     std::shared_ptr<const dmr::RtlGains> gain_options;
     int rf_requested=190,if_requested=2;
-    QCheckBox *center=new QCheckBox(tr("Center eye diagram and histogram")),*eye=new QCheckBox(tr("Show eye diagram")),
+    QCheckBox *center=new QCheckBox(tr("Center plots")),*eye=new QCheckBox(tr("Show eye diagram")),
               *track=new QCheckBox(tr("Track decision levels")),*sound=new QCheckBox(tr("Audio"));
-    QLabel *state=new QLabel,*values=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
+    QLabel *state=new QLabel,*syncState=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
+    QLabel* modulationStatus=new QLabel;
+    enum Measurement {
+        elapsed,correlation,snr,carrierOffset,symmetricInner,symmetricOuter,rms,relativeRms,
+        lowerOuter,lowerInner,upperInner,upperOuter,asymmetry,measurementCount
+    };
+    std::array<QLabel*,measurementCount> measurementValues{};
     QTimer refresh,pump;
     bool live() const{return source->currentIndex()==0;}
     dmr::RtlSettings rtlSettings(const ReceiverConfig& cfg) const {
@@ -263,6 +270,99 @@ class Window : public QWidget {
         if(sound->isChecked() && session.running() && session.audio_available)
             audio.open(session.selection);
     }
+    QWidget* measurementPanel() {
+        auto* panel=new QGroupBox(tr("Measurements"));
+        auto* grid=new QGridLayout(panel);
+        grid->setContentsMargins(6,6,6,6);
+        grid->setColumnStretch(0,1);
+        grid->setHorizontalSpacing(2);
+        grid->setVerticalSpacing(1);
+        int row=0;
+        auto heading=[&](const QString& text,int column,int span,Qt::Alignment alignment){
+            auto* label=new QLabel(text);
+            auto font=label->font();
+            font.setBold(true);
+            label->setFont(font);
+            grid->addWidget(label,row,column,1,span,alignment);
+        };
+        auto section=[&](const QString& title){
+            heading(title,0,4,Qt::AlignLeft);
+            ++row;
+        };
+        auto add=[&](Measurement id,const QString& name,const QString& unit=QString(),
+                     std::optional<Measurement> right={}){
+            auto* label=new QLabel(name);
+            label->setWordWrap(true);
+            grid->addWidget(label,row,0);
+            auto value=[&](Measurement field,int column){
+                auto* cell=new QLabel(QStringLiteral("—"));
+                cell->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+                cell->setToolTip(name);
+                measurementValues[field]=cell;
+                grid->addWidget(cell,row,column);
+            };
+            value(id,right ? 1 : 2);
+            if(right) value(*right,2);
+            grid->addWidget(new QLabel(unit),row,3);
+            ++row;
+        };
+        section(tr("Signal"));
+        add(elapsed,tr("Elapsed time"),"s");
+        // Discretionary hyphens allow these labels to fit a narrower column.
+        add(correlation,tr("Sync corre\u00adlation"));
+        add(snr,tr("Channel SNR"),"dB");
+        section(tr("Modulation"));
+        add(carrierOffset,tr("Carrier offset"),"Hz");
+        add(symmetricInner,tr("Sym. fit (in / out)"),"Hz",symmetricOuter);
+        add(rms,tr("RMS (Hz / rel.)"),{},relativeRms);
+        add(lowerInner,tr("Inner tones (− / +)"),"Hz",upperInner);
+        add(lowerOuter,tr("Outer tones (− / +)"),"Hz",upperOuter);
+        add(asymmetry,tr("Pair-center asym\u00admetry"),"Hz");
+        grid->addWidget(modulationStatus,row,0,1,4);
+        modulationStatus->setWordWrap(true);
+        measurementValues[lowerOuter]->setObjectName("lowerOuterTone");
+        measurementValues[upperOuter]->setObjectName("upperOuterTone");
+        measurementValues[asymmetry]->setObjectName("pairAsymmetry");
+        return panel;
+    }
+    void displayMeasurements(const dmr::DisplayFrame* frame) {
+        std::array<QString,measurementCount> values;
+        const auto numberLocale=locale();
+        auto measure=[&](Measurement id,double value,int precision,bool signedValue=false){
+            if(!std::isfinite(value)) return;
+            if(signedValue){
+                value=std::round(value*10)/10;
+                if(value==0) value=0;
+                if(value>0) values[id]=numberLocale.positiveSign();
+            }
+            values[id]+=numberLocale.toString(value,'f',precision);
+        };
+        bool held=false;
+        if(frame){
+            measure(elapsed,frame->samples/48000.,1);
+            measure(correlation,frame->correlation,3);
+            if(frame->snr> -990) measure(snr,frame->snr,1);
+            const auto& m=frame->modulation;
+            if(m.symbols>=256 && m.inner>0){
+                measure(carrierOffset,m.offset,1);
+                measure(symmetricInner,m.inner,1);
+                measure(symmetricOuter,m.outer(),1);
+                measure(rms,m.rms,1);
+                measure(relativeRms,m.relative,3);
+                held=!m.valid;
+            }
+            if(m.tones){
+                const auto& tones=*m.tones;
+                const double center=tones.center_hz();
+                constexpr Measurement toneRows[]={lowerOuter,lowerInner,upperInner,upperOuter};
+                for(size_t i=0;i<tones.hz.size();++i) measure(toneRows[i],tones.hz[i]-center,1,true);
+                measure(asymmetry,tones.asymmetry_hz(),1,true);
+            }
+        }
+        for(size_t i=0;i<values.size();++i)
+            measurementValues[i]->setText(values[i].isEmpty() ? QStringLiteral("—") : values[i]);
+        modulationStatus->setVisible(held);
+    }
     void display() {
         auto f=session.snapshot();
         plots->set(f);
@@ -280,16 +380,10 @@ class Window : public QWidget {
         audioState->setText(!sound->isChecked() ? tr("Muted") :
                             session.audio_available ? audio.status :
                             f ? tr("No audio decoder installed") : QString{});
-        if(!f){values->clear();lane1->clear();lane2->clear();return;}
-        const auto& m=f->modulation;
-        QString text=tr("%1  ·  %L2 s\nSync %3  ·  Correlation %L4")
-            .arg(f->measuring?tr("Sync locked · measuring"):f->locked?tr("Sync locked"):tr("Searching"))
-            .arg(f->samples/48000.,0,'f',1).arg(QString::fromStdString(f->pattern)).arg(f->correlation,0,'f',3);
-        if(m.symbols>=256 && m.inner>0)text+=tr("\n\nCarrier offset  %L1 Hz\nInner / outer deviation  %L2 / %L3 Hz\nRMS  %L4 Hz  ·  relative %L5%6")
-            .arg(m.offset,0,'f',1).arg(m.inner,0,'f',1).arg(m.outer(),0,'f',1).arg(m.rms,0,'f',1)
-            .arg(m.relative,0,'f',3).arg(m.valid?"":tr("  (held)"));
-        if(f->snr> -990)text+=tr("\nChannel SNR  %L1 dB").arg(f->snr,0,'f',1);
-        values->setText(text);
+        displayMeasurements(f.get());
+        if(!f){syncState->clear();lane1->clear();lane2->clear();return;}
+        const auto sync=f->measuring ? tr("Sync locked · measuring") : f->locked ? tr("Sync locked") : tr("Searching");
+        syncState->setText(f->pattern.empty() ? sync : sync+" · "+QString::fromStdString(f->pattern));
         for(int i=0;i<2;++i){const auto& r=f->lanes[i];
             bool individual=r.destination && r.destination->kind==dmr::DestinationKind::individual;
             auto format=individual ? tr("TS%1   %2\nIndividual to  %3     Source ID  %4")
@@ -329,13 +423,19 @@ public:
         auto* panel=new QWidget;auto* column=new QVBoxLayout(panel);
         auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setWidget(panel);layout->addWidget(scroll,1);
         auto* group=new QGroupBox(tr("Reception"));auto* form=new QFormLayout(group);column->addWidget(group);
+        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        for(auto* box:{source,gain,ifgain,slot}){
+            box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            box->setMinimumContentsLength(8);
+        }
         source->addItems({"RTL-SDR",tr("Channel IQ file · 64 kS/s cf32"),tr("Raw IQ file · cu8"),tr("Raw IQ file · cf32")});
         form->addRow(tr("Source"),source);
         auto* files=new QHBoxLayout;files->addWidget(path);files->addWidget(browse);form->addRow(tr("File"),files);
         index->setRange(0,255);form->addRow(tr("RTL device index"),index);
         freq->setDecimals(6);freq->setRange(1,2000);freq->setSingleStep(.000250);freq->setValue(438.3125);form->addRow(tr("Channel (MHz)"),freq);
         bw->setRange(6000,16000);bw->setSingleStep(500);bw->setValue(12000);form->addRow(tr("RX bandwidth (Hz)"),bw);
-        gain->setPlaceholderText(tr("Available after starting the receiver"));
+        gain->setPlaceholderText(tr("After starting"));
         ifgain->setPlaceholderText(gain->placeholderText());
         form->addRow(tr("RF gain (dB)"),gain);
         form->addRow(tr("E4000 IF (dB)"),ifgain);
@@ -354,9 +454,12 @@ public:
         slot->addItems({tr("Auto"),"TS1","TS2",tr("Both"),tr("Both - Downmix")});slot->setCurrentIndex(2);
         auto* audioRow=new QHBoxLayout;audioRow->addWidget(sound);audioRow->addWidget(slot);column->addLayout(audioRow);
         column->addWidget(audioState);column->addWidget(center);column->addWidget(eye);column->addWidget(track);
+        center->setToolTip(tr("Center eye diagram and histogram"));
         for(auto* c:{sound,eye,center})c->setChecked(true);
-        for(auto* label:{state,values,lane1,lane2}){label->setWordWrap(true);column->addWidget(label);}
+        for(auto* label:{state,syncState,lane1,lane2}){label->setWordWrap(true);column->addWidget(label);}
         for(auto* label:{lane1,lane2}) label->setTextFormat(Qt::PlainText);
+        modulationStatus->setText(tr("Modulation readings held"));
+        column->addWidget(measurementPanel());
         column->addStretch();
         connect(browse,&QPushButton::clicked,this,[this]{fileSelected(QFileDialog::getOpenFileName(this,tr("Open IQ file")));});
         connect(calibrate,&QPushButton::clicked,this,&Window::calibratePower);

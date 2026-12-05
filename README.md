@@ -123,6 +123,11 @@ The **Both** audio option plays TS1 on the left channel and TS2 on the right, wi
 
 ### Measurements and plots
 
+The **Measurements** table groups the signal and modulation readings.
+Related readings share a row, with the column order given in the row
+label. The spectrum readings appear below the channel spectrum. A dash
+marks a measurement that is unavailable for the current input or signal.
+
 By default, power measurements are relative to the digital IQ scale. **dBFS** expresses
 power relative to full scale, **dBFS/Hz** expresses power spectral density
 relative to that scale per hertz, and **dBc** expresses a power ratio relative
@@ -198,7 +203,7 @@ deviations are ±648 Hz and ±1,944 Hz from the carrier.
 The GUI averages carrier offset, the symmetric fit, and the four measured
 tones over the last 64 valid fits. Independent tone estimates start from
 the symmetric fit and refine each tone's mean using the nearer decisions.
-RMS values come from the latest valid fit. **Held** indicates that the
+RMS values come from the latest valid fit. **Modulation readings held** indicates that the
 latest fit was rejected and the displayed values are retained. The CLI
 exports the symmetric fit and validity for each window. With centering
 enabled, the eye and histogram subtract a separately smoothed carrier

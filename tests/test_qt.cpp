@@ -1,6 +1,7 @@
 #include "../gui/window.hpp"
 #include <QElapsedTimer>
 #include <QPixmap>
+#include <QScrollBar>
 #include <QThread>
 #include <QTemporaryDir>
 #include <cstdio>
@@ -10,6 +11,7 @@ int main(int argc,char** argv) {
     if(!config.isValid())return 1;
     qputenv("XDG_CONFIG_HOME",config.path().toUtf8());
     QApplication app(argc,argv);
+    QLocale::setDefault(QLocale(QLocale::German,QLocale::Germany));
     auto initial=ReceiverConfig::load();
     if(initial.rate!=256000 || initial.offset!=96000 || initial.ppm!=0)return 1;
     QSettings settings(config.filePath("dmr-analyzer/receiver.ini"),QSettings::IniFormat);
@@ -24,11 +26,15 @@ int main(int argc,char** argv) {
     window.show();
     auto* state=window.findChild<QLabel*>("receptionState");
     auto* ts2=window.findChild<QLabel*>("ts2");
+    auto* tone=window.findChild<QLabel*>("lowerOuterTone");
+    auto* upperTone=window.findChild<QLabel*>("upperOuterTone");
+    auto* asymmetry=window.findChild<QLabel*>("pairAsymmetry");
     auto* select=window.findChild<QComboBox*>("timeslot");
     auto* source=window.findChild<QComboBox*>("source");
     auto* device=window.findChild<QSpinBox*>("deviceIndex");
     auto* button=window.findChild<QPushButton*>("start");
     if(source->isEnabled() || device->isEnabled() || button->text()!="Stop")return 1;
+    if(!tone || !upperTone || !asymmetry)return 1;
     button->click();
     if(!source->isEnabled() || button->text()!="Start")return 1;
     button->click();
@@ -40,7 +46,42 @@ int main(int argc,char** argv) {
         if(heard && !switched){select->setCurrentIndex(1);switched=true;}
         if(state->text()=="End of file") {
             if(!switched || !ts2->text().contains("2636678") || window.grab().isNull())return 1;
+            bool toneOk=false,upperToneOk=false,asymmetryOk=false;
+            const auto toneValue=window.locale().toDouble(tone->text(),&toneOk);
+            const auto upperToneValue=window.locale().toDouble(upperTone->text(),&upperToneOk);
+            window.locale().toDouble(asymmetry->text(),&asymmetryOk);
+            if(!toneOk || toneValue>=0 || !upperToneOk || upperToneValue<=0 ||
+               tone->y()!=upperTone->y() || tone->x()>=upperTone->x() ||
+               !asymmetryOk ||
+               !tone->alignment().testFlag(Qt::AlignRight))return 1;
+            auto* table=tone->parentWidget();
+            const auto* tableLayout=qobject_cast<QGridLayout*>(table->layout());
+            const auto* sidebar=table->parentWidget();
+            if(!tableLayout || !sidebar || !sidebar->layout())return 1;
+            const int item=tableLayout->indexOf(asymmetry);
+            if(item<0)return 1;
+            int row,column,rowSpan,columnSpan;
+            tableLayout->getItemPosition(item,&row,&column,&rowSpan,&columnSpan);
+            const auto* labelItem=tableLayout->itemAtPosition(row,0);
+            const auto* description=labelItem ? qobject_cast<QLabel*>(labelItem->widget()) : nullptr;
+            if(!description)return 1;
+            QLabel unbroken(QString(description->text()).remove(QChar::SoftHyphen));
+            unbroken.setFont(description->font());
+            unbroken.setWordWrap(true);
+            if(description->minimumSizeHint().width()>=unbroken.minimumSizeHint().width())return 1;
+            const auto margins=sidebar->layout()->contentsMargins();
+            auto fillsSidebar=[&]{
+                const int availableWidth=sidebar->width()-margins.left()-margins.right();
+                return table->width()==availableWidth && table->width()>=table->minimumSizeHint().width();
+            };
+            app.processEvents();
+            const int wideTableWidth=table->width();
+            if(tableLayout->horizontalSpacing()!=2 || !fillsSidebar())return 1;
             window.resize(680,520);
+            app.processEvents();
+            const auto* scroll=window.findChild<QScrollArea*>();
+            if(!fillsSidebar() || table->width()>=wideTableWidth || !scroll ||
+               scroll->horizontalScrollBar()->maximum()!=0)return 1;
             const QSize savedSize=window.size();
             window.close();
             Window restored(QString{});

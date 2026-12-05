@@ -99,20 +99,21 @@ protected:
         const double offset=calibration.value_or(0.);
         const QString powerUnit=calibration ? "dBm" : "dBFS";
         const QString densityUnit=powerUnit+"/Hz";
-        QString metrics=tr("Channel power (±%L1 kHz)   —").arg(6.25);
-        if(frame && frame->has_spectrum){
-            metrics=tr("Channel power (±%L1 kHz)  %L2 %3").arg(6.25)
-                .arg(frame->channel_dbfs+offset,0,'f',1).arg(powerUnit);
-            if(frame->modulation.inner>0)metrics+=tr("    Δf (RX)  %L1 Hz").arg(frame->modulation.offset,0,'f',0);
-            if(frame->bands){
-                const auto& m=*frame->bands;
-                metrics+=tr("\nOBW99 (±10 kHz)  %L1 kHz    ACP lower / upper  %L2 / %L3 dBc"
-                            "\nOut-of-channel power (noise-corrected)  %L4 dBc%5")
-                    .arg(m.obw/1000,0,'f',2).arg(m.lower_acp,0,'f',1).arg(m.upper_acp,0,'f',1)
-                    .arg(m.out_of_channel,0,'f',1).arg(m.floor_limited?tr("    [ACP near noise floor]"):"");
-            }
+        const auto format=[&](double value,int precision){
+            return std::isfinite(value) ? locale().toString(value,'f',precision) : QStringLiteral("—");
+        };
+        QString metrics=tr("Channel power (±%L1 kHz)  %2 %3")
+            .arg(6.25).arg(frame && frame->has_spectrum ? format(frame->channel_dbfs+offset,1) : QStringLiteral("—"),
+                           powerUnit);
+        if(frame && frame->bands){
+            const auto& bands=*frame->bands;
+            metrics+=tr("\nOBW99 (±10 kHz)  %1 kHz    ACP lower / upper  %2 / %3 dBc"
+                        "\nOut-of-channel power (noise-corrected)  %4 dBc")
+                .arg(format(bands.obw/1000,2),format(bands.lower_acp,1),
+                     format(bands.upper_acp,1),format(bands.out_of_channel,1));
+            if(bands.floor_limited) metrics+="    ["+tr("ACP near noise floor")+"]";
         }
-        int flags=Qt::AlignLeft|Qt::AlignVCenter|Qt::TextWordWrap;
+        const int metricFlags=Qt::AlignLeft|Qt::AlignVCenter|Qt::TextWordWrap;
         const double top=spectrumTop();
         const int floor=scale.noise_floor;
         const int firstTick=floor/10*10;
@@ -126,9 +127,8 @@ protected:
                                        p.fontMetrics().horizontalAdvance(waterfallLabel(-50))})+6;
         const double tickSpacing=std::max(1.,(w-41-18)*10/(-50-floor));
         const int labelRows=std::min(tickCount,int(std::ceil(labelWidth/tickSpacing)));
-        int footer=std::max(18+(labelRows+1)*labelHeight,
-                            p.fontMetrics().boundingRect(QRect(0,0,std::max(1,int(w)-16),1000),
-                                                         flags,metrics).height()+8);
+        const int footer=std::max(18+(labelRows+1)*labelHeight,
+            p.fontMetrics().boundingRect(QRect(0,0,std::max(1,int(w)-16),1000),metricFlags,metrics).height()+8);
         const auto spectrumLabel=[&](double db){
             const double level=db+offset;
             return std::abs(level)<1000 ? locale().toString(level,'f',1) : locale().toString(level,'g',6);
@@ -141,7 +141,7 @@ protected:
                 spectrumLabelWidth=std::max(spectrumLabelWidth,p.fontMetrics().horizontalAdvance(label));
         auto a=axes(p,{0,0,w,h},tr("Channel spectrum · %1").arg(densityUnit),
                     tr("Channel offset (kHz)"),freq,spectrumLabels,footer,spectrumLabelWidth);
-        p.drawText(QRectF(8,h-footer,w-16,footer),flags,metrics);
+        p.drawText(QRectF(8,h-footer,w-16,footer),metricFlags,metrics);
         auto b=axes(p,{w+6,0,w,h},tr("Waterfall"),tr("Channel offset (kHz)"),freq,{"0 s","10 s","20 s"},footer);
         static const QImage legend=[]{
             auto colors=dmr::Spectrum::palette();
