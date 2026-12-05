@@ -1,12 +1,9 @@
-"""Independent NumPy IQ conversion and M12.5 spectral oracle from the Etappe 1 archive."""
-import sys
+"""Independent NumPy IQ conversion and M12.5 spectrum comparison."""
 import numpy as np
+from dmr_spectrum_core import SpectrumEngine
 
 
 def compare(folder, reference, capture):
-    archive=reference/"dmr_12_5_native.zip"
-    sys.path.insert(0,str(archive)+"/dmr_native")
-    from dmr_spectrum_core import SpectrumEngine
     with np.load(reference/"results/golden/frontend.npz") as g:
         taps=g["resampler_taps"]
     iq=np.fromfile(capture,"<c8")

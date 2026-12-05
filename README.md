@@ -51,7 +51,7 @@ On systems without FUSE support, run it with `--appimage-extract-and-run`.
 The default input is centered, channel-filtered IQ at 64 kS/s. Each sample is a headerless pair of interleaved I and Q values in IEEE 754 little-endian float32.
 
 ```sh
-build/dmr_replay ../DMR_Referenz_M12_5/inputs/dmr_voice_64ksps.cfile \
+build/dmr_replay tests/reference/inputs/dmr_voice_64ksps.cfile \
   --events slots.csv --slot-states last_heard.csv
 ```
 
@@ -104,7 +104,7 @@ The asynchronous USB reader uses a preallocated ring for 524,288 IQ pairs. The C
 Select **RTL-SDR** for live reception or choose a channel IQ or raw IQ file as the source. Set the channel and gains for live reception, then press **Start**. The GUI restores its previous source and file. A file passed on the command line takes precedence and starts replay immediately:
 
 ```sh
-build/dmr_analyzer ../DMR_Referenz_M12_5/inputs/dmr_voice_64ksps.cfile
+build/dmr_analyzer tests/reference/inputs/dmr_voice_64ksps.cfile
 ```
 
 The file picker uses the capture's `.txt` sidecar, when present, for raw format and channel bandwidth. Raw replay uses the recorded rate and tuner offset when available and falls back to the receiver configuration. Real-time replay retains the final display at the end of the file.
@@ -465,16 +465,33 @@ DSP stages consume blocks in reception order. Each handoff queues up to four wai
 
 ## Tests and reference data
 
-The basic C++ tests run without an IQ capture. The extended suite uses the unpacked `DMR_Referenz_M12_5` package and requires Python 3 and NumPy.
+The basic C++ tests run without an IQ capture. The extended suite uses the
+fixtures in [tests/reference](tests/reference/) and requires Python 3 and
+NumPy. These are the inputs and expected results used by the current
+tests, copied byte for byte from the M12.5 GNU Radio migration reference.
+They include the 64 kS/s voice IQ capture, the expected frontend and timing
+data, slot events and state changes, and PCM reference files.
+The spectrum comparison uses the original NumPy implementation vendored
+as `tests/dmr_spectrum_core.py`.
+
+To verify the fixtures against the original checksums, run:
+
+```sh
+(cd tests/reference && sha256sum --check SHA256SUMS)
+```
+
+Enable the extended suite in CMake by setting `DMR_REFERENCE_DIR` to the
+bundled fixture directory.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDMR_BUILD_GUI=ON \
-  -DDMR_REFERENCE_DIR="$PWD/../DMR_Referenz_M12_5"
+  -DDMR_REFERENCE_DIR="$PWD/tests/reference"
 cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-For the CLI and Qt-independent session tests with GNU Make, run `make -j test DMR_REFERENCE_DIR="$PWD/../DMR_Referenz_M12_5"`.
+For the CLI and Qt-independent session tests with GNU Make, run
+`make -j test DMR_REFERENCE_DIR="$PWD/tests/reference"`.
 
 The reference suite runs without a decoder by default. To include PCM and
 the Qt-independent GUI session audio tests, install the plugin and configure

@@ -1,0 +1,8 @@
+329e8bbfcc862fa5fdddde95623c2c9f4846ce17214b0ed2ec5d8510c7806da0  ./inputs/DG2FEF_TG9.wav
+2a63c8270facacc658a14b66137c020f813022597bd51900ed4f6003200df1b2  ./inputs/dmr_voice_64ksps.cfile
+6b904c6701a6b9c2e0e59b71ca742bb52537d9bbc5be49817be9d7126e03a9d3  ./results/golden/TS2_full.wav
+8903ad2f22c6db0edf047f59c68aa70c2ded46be1b6cb751a5b883ec8fb2926d  ./results/golden/frontend.npz
+66b39bfde673b77ae84ed68e19d68f26be10593bdac57d29870f233a7f8f3a04  ./results/golden/slot_changes.json
+32a03f9c24bd87860eeb6b5f296efaf1a5bf420f9b3877a65f487bb3201c6f20  ./results/golden/slot_events.json
+48552b5230c8ac2815af1ab7708a9e5a3d6cc70b43b702062b7ce81dfd2b704f  ./results/golden/summary.json
+1e378909b7fe23818621c0c473962a0a85415bfd8b247fdad53e059b94deb16c  ./results/golden/timing.npz
