@@ -325,6 +325,7 @@ class Window : public QWidget {
         };
         add(tr("Status"),state);
         add(tr("Sync status"),syncState);
+        syncState->setObjectName("syncStatus");
         add(tr("Sync pattern"),syncPattern);
         for(size_t i=0;i<slotInfo.size();++i){
             auto& lane=slotInfo[i];
@@ -389,6 +390,7 @@ class Window : public QWidget {
         measurementValues[lowerOuter]->setObjectName("lowerOuterTone");
         measurementValues[upperOuter]->setObjectName("upperOuterTone");
         measurementValues[asymmetry]->setObjectName("pairAsymmetry");
+        measurementValues[elapsed]->setObjectName("elapsedTime");
         return panel;
     }
     void displayMeasurements(const dmr::DisplayFrame* frame) {
@@ -405,7 +407,7 @@ class Window : public QWidget {
         };
         bool held=false;
         if(frame){
-            measure(elapsed,frame->samples/48000.,1);
+            measure(elapsed,frame->elapsed_samples/48000.,1);
             measure(correlation,frame->correlation,3);
             if(frame->snr> -990) measure(snr,frame->snr,1);
             const auto& m=frame->modulation;
@@ -490,6 +492,7 @@ public:
         captureButton->setObjectName("captureIq");
         calibrate->setObjectName("calibratePower");
         state->setObjectName("receptionState");
+        gate->setObjectName("triggerThreshold");
         receptionInfo->setObjectName("receptionInfo");
         setWindowTitle(tr("DMR Air Interface Analyzer"));resize(1420,880);
         auto* layout=new QHBoxLayout(this);layout->addWidget(plots,2);

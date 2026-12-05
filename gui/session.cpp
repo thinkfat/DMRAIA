@@ -293,7 +293,8 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     Output out;
     Modulation modulation(p.scale.eye_traces);
     int previous_threshold=0;
-    bool previous_track=false;
+    bool previous_track=false,previous_measuring=false;
+    uint64_t elapsed_start=0;
     DspStage<SymbolInput> symbols("dmr-timing",[&](SymbolInput in) {
         if(in.threshold!=previous_threshold){
             timing.set_threshold(in.threshold);
@@ -328,6 +329,9 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
             auto& f=*in.display->frame;
             auto status=timing.status();
             f.measuring=std::get<bool>(status.at("stream_valid"));
+            if(f.measuring && !previous_measuring) elapsed_start=f.samples;
+            previous_measuring=f.measuring;
+            f.elapsed_samples=f.samples-elapsed_start;
             f.locked=std::get<bool>(status.at("locked"));
             f.pattern=std::get<std::string>(status.at("sync_pattern"));
             f.correlation=std::get<double>(status.at("sync_correlation"));

@@ -40,7 +40,7 @@ struct InputProfile {
     PowerOffsets power_offsets;
 };
 struct DisplayFrame {
-    uint64_t samples=0,bursts=0;
+    uint64_t samples=0,elapsed_samples=0,bursts=0;
     bool measuring=false,locked=false,has_spectrum=false;
     double channel_dbfs=0,correlation=0,snr=-999;
     std::optional<double> power_calibration_offset_db;

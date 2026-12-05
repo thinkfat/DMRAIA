@@ -25,6 +25,9 @@ int main(int argc,char** argv) {
     Window window(QString::fromLocal8Bit(argv[1]));
     window.show();
     auto* state=window.findChild<QLabel*>("receptionState");
+    auto* sync=window.findChild<QLabel*>("syncStatus");
+    auto* elapsed=window.findChild<QLabel*>("elapsedTime");
+    auto* gate=window.findChild<QSpinBox*>("triggerThreshold");
     auto* ts2=window.findChild<QLabel*>("ts2");
     auto* replayInfo=window.findChild<QGroupBox*>("receptionInfo");
     auto* tone=window.findChild<QLabel*>("lowerOuterTone");
@@ -35,7 +38,7 @@ int main(int argc,char** argv) {
     auto* device=window.findChild<QSpinBox*>("deviceIndex");
     auto* button=window.findChild<QPushButton*>("start");
     if(source->isEnabled() || device->isEnabled() || button->text()!="Stop")return 1;
-    if(!tone || !upperTone || !asymmetry ||
+    if(!tone || !upperTone || !asymmetry || !sync || !elapsed || !gate ||
        !replayInfo || replayInfo->title()!="Replay information" ||
        ts2->parentWidget()!=replayInfo || !ts2->alignment().testFlag(Qt::AlignRight))return 1;
     button->click();
@@ -43,12 +46,31 @@ int main(int argc,char** argv) {
     button->click();
     QElapsedTimer t;t.start();
     bool switched=false,heard=false;
+    enum class ClockCheck {initial, measuring, interrupted, resuming, verified};
+    auto clockCheck=ClockCheck::initial;
+    const int threshold=gate->value();
     while(t.elapsed()<32000) {
         app.processEvents();QThread::msleep(10);
+        const bool measuring=sync->text()=="Sync locked · measuring";
+        bool elapsedOk=false;
+        const auto seconds=window.locale().toDouble(elapsed->text(),&elapsedOk);
+        if(measuring && (clockCheck==ClockCheck::initial || clockCheck==ClockCheck::resuming)){
+            if(!elapsedOk || seconds>.2)return 1;
+            clockCheck=clockCheck==ClockCheck::initial ? ClockCheck::measuring : ClockCheck::verified;
+        }
+        if(measuring && clockCheck==ClockCheck::measuring && elapsedOk && seconds>=.4){
+            gate->setValue(0);
+            clockCheck=ClockCheck::interrupted;
+        }
+        if(!measuring && clockCheck==ClockCheck::interrupted){
+            gate->setValue(threshold);
+            clockCheck=ClockCheck::resuming;
+        }
         if(ts2->text().contains("2636678")) heard=true;
         if(heard && !switched){select->setCurrentIndex(1);switched=true;}
         if(state->text()=="End of file") {
-            if(!switched || !ts2->text().contains("2636678") || window.grab().isNull())return 1;
+            if(clockCheck!=ClockCheck::verified || !switched || !ts2->text().contains("2636678") ||
+               window.grab().isNull())return 1;
             bool toneOk=false,upperToneOk=false,asymmetryOk=false;
             const auto toneValue=window.locale().toDouble(tone->text(),&toneOk);
             const auto upperToneValue=window.locale().toDouble(upperTone->text(),&upperToneOk);

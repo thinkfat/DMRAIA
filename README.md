@@ -137,6 +137,8 @@ The **Measurements** table groups the signal and modulation readings.
 Related readings share a row, with the column order given in the row
 label. The spectrum readings appear below the channel spectrum. A dash
 marks a measurement that is unavailable for the current input or signal.
+**Elapsed time** starts over each time the sync status changes to
+**Sync locked · measuring**.
 
 By default, power measurements are relative to the digital IQ scale. **dBFS** expresses
 power relative to full scale, **dBFS/Hz** expresses power spectral density
