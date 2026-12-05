@@ -16,7 +16,7 @@ namespace {
 struct PlotJob {
     std::shared_ptr<DisplayFrame> frame;
     Modulation modulation;
-    bool center,eye;
+    bool center;
     int deviation_hz;
     std::vector<Spectrum::Row> waterfall;
 };
@@ -38,7 +38,6 @@ void prepare(PlotJob& job) {
         for(auto index:row) f.water_pixels.push_back(palette[index]);
     f.plot_center_hz=job.center ? f.modulation.display_center : 0.;
     f.histogram=job.modulation.histogram(job.center,job.deviation_hz);
-    if(!job.eye) return;
     auto density=job.modulation.eye_density(job.center,job.deviation_hz);
     unsigned peak=*std::max_element(density.begin(),density.end());
     std::vector<uint32_t> colors(peak+1,0xff0c1320u);
@@ -375,7 +374,6 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
             job->frame=std::make_shared<DisplayFrame>();
             job->center=centered;
             job->deviation_hz=p.scale.deviation_hz;
-            job->eye=eye_enabled;
             auto& f=*job->frame;
             f.samples=samples;
             f.has_spectrum=spec.last_spectrum_end!=0;

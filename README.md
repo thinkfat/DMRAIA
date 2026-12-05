@@ -119,7 +119,7 @@ save the file while reception continues. Stopping reception also saves
 the capture. Open the `.cu8` file in the GUI to replay it and keep its
 `.cu8.txt` sidecar alongside it.
 
-Audio, timeslot selection, trigger threshold, centering, eye visibility and decision-level tracking can be changed during reception. Live reception also supports changing the channel, RF gain and E4000 IF gain. The frequency control steps in 250 Hz increments. Retuning keeps the device open and starts a new reception segment with fresh synchronization and cleared slot histories. RX bandwidth changes apply at a block boundary for live and raw IQ sources. Arrow controls apply immediately and typed values apply on confirmation. Source and device selection are locked during analysis.
+Audio, timeslot selection, trigger threshold, centering and decision-level tracking can be changed during reception. Live reception also supports changing the channel, RF gain and E4000 IF gain. The frequency control steps in 250 Hz increments. Retuning keeps the device open and starts a new reception segment with fresh synchronization and cleared slot histories. RX bandwidth changes apply at a block boundary for live and raw IQ sources. Arrow controls apply immediately and typed values apply on confirmation. Source and device selection are locked during analysis.
 
 The RF gain menu lists the steps reported by librtlsdr for the selected
 device. The E4000 IF menu lists the exact total gains obtainable from its

@@ -355,10 +355,6 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Plots zentrieren</translation>
         </message>
         <message>
-            <source>Show eye diagram</source>
-            <translation>Eye anzeigen</translation>
-        </message>
-        <message>
             <source>Track decision levels</source>
             <translation>Entscheidungspegel nachführen</translation>
         </message>

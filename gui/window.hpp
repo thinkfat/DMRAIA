@@ -82,7 +82,7 @@ class Window : public QWidget {
     QComboBox *gain=new QComboBox,*ifgain=new QComboBox;
     std::shared_ptr<const dmr::RtlGains> gain_options;
     int rf_requested=190,if_requested=2;
-    QCheckBox *center=new QCheckBox(tr("Center plots")),*eye=new QCheckBox(tr("Show eye diagram")),
+    QCheckBox *center=new QCheckBox(tr("Center plots")),
               *track=new QCheckBox(tr("Track decision levels")),*sound=new QCheckBox(tr("Audio"));
     QLabel *state=new QLabel,*syncState=new QLabel,*syncPattern=new QLabel,*audioState=new QLabel;
     QGroupBox* receptionInfo=new QGroupBox;
@@ -535,9 +535,9 @@ public:
         column->addWidget(captureState);
         slot->addItems({tr("Auto"),"TS1","TS2",tr("Both"),tr("Both - Downmix")});slot->setCurrentIndex(2);
         auto* audioRow=new QHBoxLayout;audioRow->addWidget(sound);audioRow->addWidget(slot);column->addLayout(audioRow);
-        column->addWidget(audioState);column->addWidget(center);column->addWidget(eye);column->addWidget(track);
+        column->addWidget(audioState);column->addWidget(center);column->addWidget(track);
         center->setToolTip(tr("Center eye diagram and histogram"));
-        for(auto* c:{sound,eye,center})c->setChecked(true);
+        for(auto* c:{sound,center})c->setChecked(true);
         buildReceptionInfo();
         column->addWidget(receptionInfo);
         modulationStatus->setText(tr("Modulation readings held"));
@@ -580,7 +580,6 @@ public:
         });
         connect(slot,&QComboBox::currentIndexChanged,this,[this](int s){session.selection=s;reopen_audio();});
         connect(gate,&QSpinBox::valueChanged,this,[this](int v){session.threshold=v;});
-        connect(eye,&QCheckBox::toggled,this,[this](bool v){session.eye_enabled=v;});
         connect(center,&QCheckBox::toggled,this,[this](bool v){session.centered=v;});
         connect(track,&QCheckBox::toggled,this,[this](bool v){session.tracking=v;});
         connect(sound,&QCheckBox::toggled,this,&Window::reopen_audio);
@@ -594,7 +593,6 @@ public:
         bind("threshold_dbfs",gate,"value",&QSpinBox::valueChanged);
         bind("timeslot",slot,"currentIndex",&QComboBox::currentIndexChanged);
         bind("audio",sound,"checked",&QCheckBox::toggled);
-        bind("eye",eye,"checked",&QCheckBox::toggled);
         bind("center",center,"checked",&QCheckBox::toggled);
         bind("tracking",track,"checked",&QCheckBox::toggled);
         restoreGeometry(settings.value("gui/window_geometry").toByteArray());

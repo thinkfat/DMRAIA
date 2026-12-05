@@ -68,7 +68,7 @@ public:
     static constexpr int both_downmix=4;
     // Written by UI, consumed on DSP block boundaries.
     std::atomic<int> selection{2},threshold{-75};
-    std::atomic<bool> centered{true},eye_enabled{true},tracking{false};
+    std::atomic<bool> centered{true},tracking{false};
     std::atomic<int> bandwidth{12000},rf_gain{190},if_gain{2};
     std::atomic<uint32_t> frequency{0};
     std::atomic<bool> audio_available{false};
