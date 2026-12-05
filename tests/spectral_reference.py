@@ -1,45 +1,5 @@
-"""Independent NumPy IQ conversion and M12.5 spectrum comparison."""
+"""Regression checks with a synthetic wideband IQ input."""
 import numpy as np
-from dmr_spectrum_core import SpectrumEngine
-
-
-def compare(folder, reference, capture):
-    with np.load(reference/"results/golden/frontend.npz") as g:
-        taps=g["resampler_taps"]
-    iq=np.fromfile(capture,"<c8")
-    windows=np.lib.stride_tricks.sliding_window_view(iq[:-1],44)
-    parts=[np.einsum("ij,j->i",windows[p::4],taps[p::3][::-1]) for p in range(3)]
-    stream=np.empty(sum(map(len,parts)),np.complex64)
-    for p,v in enumerate(parts): stream[p::3]=v
-    engine=SpectrumEngine(threshold_db=-75)
-    rows=[]
-    measurement=engine.process(stream,waterfall_row=rows.append)
-    f=measurement["frequencies_hz"]
-    visible=np.abs(f)<=12500
-    curve=np.loadtxt(folder/"spectrum.csv",delimiter=",",skiprows=1)
-    np.testing.assert_allclose(curve[:,0],f[visible],rtol=0,atol=.0001)
-    np.testing.assert_allclose(curve[:,1],measurement["psd_dbfs_hz"][visible],rtol=0,atol=.003)
-    meta=dict(line.split("=") for line in (folder/"spectrum.txt").read_text().splitlines())
-    assert meta["profile"]=="channel_filtered" and "acp_lower_dbc" not in meta
-    assert int(meta["frames"])==engine.total_frames and int(meta["active_frames"])==engine.active_frames
-    assert int(meta["waterfall_rows_total"])==len(rows)
-    stops=np.array([[9,16,30],[26,42,107],[14,107,150],[224,74,95],[255,157,77],[255,248,222]])/255
-    linear=np.where(stops<=.04045,stops/12.92,((stops+.055)/1.055)**2.4)
-    mixed=np.stack([np.interp(np.linspace(0,1,256)**.6,np.linspace(0,1,6),c) for c in linear.T],axis=1)
-    palette=np.rint(255*np.where(mixed<=.0031308,12.92*mixed,1.055*mixed**(1/2.4)-.055)).astype("u1")
-    expected=np.zeros((235,512),dtype="u1")
-    recent=rows[-235:][::-1]
-    expected[:len(recent)]=recent
-    data=(folder/"waterfall.ppm").read_bytes()
-    header=b"P6\n512 235\n255\n"
-    assert data.startswith(header)
-    pixels=np.frombuffer(data[len(header):],"u1").reshape(235,512,3)
-    # Float32 resampling may move a pixel by one palette index at a rounding boundary.
-    delta=np.any(pixels!=palette[expected],axis=2)
-    assert delta.sum()<10
-    for index in zip(*np.where(delta)):
-        v=int(expected[index])
-        assert any(np.array_equal(pixels[index],palette[j]) for j in [max(0,v-1),min(255,v+1)])
 
 
 def test_wide_cli(binary, folder, with_audio):

@@ -1,0 +1,9 @@
+sample_48k,ts1_state,ts1_tg,ts1_source,ts2_state,ts2_tg,ts2_source,ts1_destination_type,ts1_destination,ts2_destination_type,ts2_destination
+198070,No signal,,,No signal,,,,,,
+200950,Idle,,,No signal,,,,,,
+202390,Idle,,,Idle,,,,,,
+236950,Idle,,,Call setup,9,2636678,,,group,9
+245590,Idle,,,Voice,9,2636678,,,group,9
+487510,Idle,,,Call ended,9,2636678,,,group,9
+634390,Idle,,,Idle,9,2636678,,,group,9
+949379,No signal,,,No signal,9,2636678,,,group,9

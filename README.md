@@ -449,7 +449,7 @@ The spectrum implementation in `src/spectrum.hpp` retains up to 235 waterfall ro
 
 ## DSP pipeline
 
-The FM discriminator converts the phase difference between successive IQ samples to frequency in Hz. FM and squared magnitude use the same 3:4 polyphase resampler with coefficients from the GNU Radio 3.10.12 reference. The 48 kS/s receive RRC filter has 101 taps and a roll-off of 0.2. Power is delayed by 50 samples to match it. `--rrc-bypass` skips both the RRC filter and the power delay. Timing and the voice decoder receive the common valid segment of the two paths. File input ends without IQ padding.
+The FM discriminator converts the phase difference between successive IQ samples to frequency in Hz. FM and squared magnitude use the same 3:4 polyphase resampler. The 48 kS/s receive RRC filter has 101 taps and a roll-off of 0.2. Power is delayed by 50 samples to match it. `--rrc-bypass` skips both the RRC filter and the power delay. Timing and the voice decoder receive the common valid segment of the two paths. File input ends without IQ padding.
 
 GUI live reception and replay use the same parallel pipeline. The USB reader runs as `dmr-usb` during live reception. The two symmetric RF filters use separate I/Q buffers and eight partial sums. On GCC/x86-64 Linux, the frontend selects an AVX2 implementation at runtime when supported.
 
@@ -468,13 +468,12 @@ DSP stages consume blocks in reception order. Each handoff queues up to four wai
 The basic C++ tests run without an IQ capture. The extended suite uses the
 fixtures in [tests/reference](tests/reference/) and requires Python 3 and
 NumPy. These are the inputs and expected results used by the current
-tests, copied byte for byte from the M12.5 GNU Radio migration reference.
-They include the 64 kS/s voice IQ capture, the expected frontend and timing
-data, slot events and state changes, and PCM reference files.
-The spectrum comparison uses the original NumPy implementation vendored
-as `tests/dmr_spectrum_core.py`.
+tests. The 64 kS/s voice capture is replayed against a fixed baseline
+from the standalone CLI at commit `1967599`. The baseline contains the
+frontend checkpoints, verified symbols, modulation and spectrum readings,
+eye and waterfall rasters, slot events and states, and TS2 PCM.
 
-To verify the fixtures against the original checksums, run:
+To verify the checked-in fixtures, run:
 
 ```sh
 (cd tests/reference && sha256sum --check SHA256SUMS)
@@ -499,7 +498,7 @@ CMake with `-DDMR_REFERENCE_AUDIO=ON`, or pass `DMR_REFERENCE_AUDIO=1` to
 GNU Make.
 
 - The reference replay compares FM at 64 and 48 kS/s, RRC output and verified symbols with an absolute tolerance of 0.03 Hz, linear power with a tolerance of 3 × 10⁻⁹, all 322 slot events, and Last Heard timestamps and fields. It also checks modulation and spectrum exports, including a synthetic synchronized wideband input.
-- The voice reference yields 84 TS2 voice bursts. With audio testing enabled, PCM correlation with the historical reference must reach 0.90 at an offset of 41,058 PCM samples. Changing the input block sizes must produce bit-identical TS2 PCM, and all TS1 PCM samples must be zero for this capture.
+- The voice capture yields 84 TS2 voice bursts. With audio testing enabled, TS2 PCM must match the baseline sample for sample, including when input block sizes change. TS1 PCM must be silent.
 - The `slot_state` test covers separate call data for each slot, late entry through Embedded LC, individual calls, timeouts, error correction and rejection of invalid or incomplete LC.
 - Raw frontend tests cover frequency translation, branch alignment and DC rejection at both rates. The reference suite compares against NumPy convolution, varies block boundaries, checks both raw formats, and decodes a synthesized raw stream with DC and an adjacent carrier.
 - The live-input fixture replays stored data through the USB callback and checks device selection, both rates, gains, replay parity, interruption, overrun and device loss.

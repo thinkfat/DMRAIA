@@ -1,0 +1,6 @@
+profile=channel_filtered
+frames=462
+active_frames=462
+last_spectrum_end_48k=948224
+waterfall_rows_total=231
+last_waterfall_end_48k=946176

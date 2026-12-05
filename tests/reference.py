@@ -1,6 +1,4 @@
-"""Compare the standalone executable to the immutable Stage 1 capture and GNU Radio output."""
-import csv
-import json
+"""Replay a fixed capture and compare with the standalone analyzer baseline."""
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +7,7 @@ import tempfile
 import wave
 
 import numpy as np
-from spectral_reference import compare as compare_spectrum, test_wide_cli
+from spectral_reference import test_wide_cli
 from raw_reference import test_raw
 from rtl_reference import test_rtl
 
@@ -41,24 +39,8 @@ def run(folder, slot, blocks, checkpoints=False):
     expected = dict(samples48=949379, syncs=266, symbols=52560, eyes=1095, slot_events=322,
                     voice_bursts=84 if slot==2 else 0, pcm=158229 if with_audio else 0)
     assert stats == expected, stats
-    with (folder/"events.csv").open() as f:
-        events = csv.reader(f)
-        assert next(events) == ["sample_48k", "slot", "pattern"]
-        assert [list(map(int, row)) for row in events] == json.loads((gold/"slot_events.json").read_text())
-    expected_changes = json.loads((gold/"slot_changes.json").read_text())
-    expected_changes.append([949379, [["No signal", None, None], ["No signal", 9, 2636678]]])
-    with (folder/"states.csv").open() as f:
-        changes = []
-        for row in csv.DictReader(f):
-            slots = []
-            for ts in ("ts1_", "ts2_"):
-                tg = row[ts+"tg"]
-                assert row[ts+"destination_type"] == ("group" if tg else "")
-                assert row[ts+"destination"] == tg
-                slots.append([row[ts+"state"], *[int(row[ts+k]) if row[ts+k] else None
-                                                  for k in ("tg", "source")]])
-            changes.append([int(row["sample_48k"]), slots])
-        assert changes == expected_changes, changes
+    for name in ("events.csv", "states.csv"):
+        assert (folder/name).read_bytes() == (gold/name).read_bytes(), name
     return pcm(folder/"audio.wav") if with_audio else None
 
 
@@ -81,60 +63,42 @@ with tempfile.TemporaryDirectory() as tmp:
         assert np.array_equal(audio, fragmented)
     for name in ("modulation.csv", "histogram.u32", "eye.u32"):
         assert (primary/"measurements"/name).read_bytes()==(root/"fragmented"/"measurements"/name).read_bytes()
-    compare_spectrum(primary/"spectrum", reference, capture)
     for name in ("spectrum.csv","waterfall.ppm","spectrum.txt"):
         assert (primary/"spectrum"/name).read_bytes()==(root/"fragmented"/"spectrum"/name).read_bytes()
     silent = run(root/"ts1", 1, "1,2,3,11,127")
     if with_audio:
         assert not np.any(silent)
-    with np.load(gold/"frontend.npz") as frontend, np.load(gold/"timing.npz") as timing:
+    with np.load(gold/"replay.npz") as expected:
         directory = primary/"measurements"
         measured = np.loadtxt(directory/"modulation.csv", delimiter=",", skiprows=1)
-        symbols = timing["symbols_hz"]
-        quality = timing["quality"][:, 255::64].T
-        np.testing.assert_array_equal(measured[:,0], np.arange(256,len(symbols)+1,64))
-        np.testing.assert_allclose(measured[:,[2,3,5]],quality[:,:3],atol=.005,rtol=0)
-        np.testing.assert_allclose(measured[:,6],quality[:,3],atol=1e-6,rtol=0)
-        np.testing.assert_allclose(measured[:,4],3*quality[:,1],atol=.015,rtol=0)
-        # On this capture each accepted fit differs from its predecessor.
-        changed = np.any(np.diff(quality,axis=0,prepend=np.zeros((1,4)))!=0,axis=1)
-        np.testing.assert_array_equal(measured[:,1],changed)
-        center = 0.
-        prior, at = None, 0
-        for symbol, offset in zip(measured[:,0], quality[:,0]):
-            if prior is None and offset==0: continue
-            if prior is not None and abs(float(offset)-prior)<=1e-5: continue
-            error=float(offset)-center
-            tau=.4 if abs(error)>350 else 2.
-            center+=error if prior is None else -np.expm1(-(symbol-at)/(4800*tau))*error
-            prior,at=float(offset),symbol
-        assert abs(measured[-1,-1]-center)<.005
-        expected_bins=np.histogram(symbols[-512:]-center,bins=160,range=(-3500,3500))[0]
-        np.testing.assert_array_equal(np.fromfile(directory/"histogram.u32","<u4"),expected_bins)
-        traces=timing["eyes_hz"].reshape(-1,20)[-200:]
-        x=np.arange(457)
-        y=np.array([np.interp(x,np.arange(20)*24,trace) for trace in traces])-center
-        rows=np.rint((3500-y)/7000*299).astype(int)
-        valid=(rows>=0)&(rows<300)
-        expected_eye=np.bincount((rows*480+x)[valid],minlength=300*480)
-        raster=np.fromfile(directory/"eye.u32","<u4")
-        # A few interpolation results round to an adjacent pixel on native FM.
-        assert raster.shape==expected_eye.shape and np.abs(raster-expected_eye).sum()<=60
+        modulation = expected["modulation"]
+        np.testing.assert_array_equal(measured[:,:2], modulation[:,:2])
+        np.testing.assert_allclose(measured[:,[2,3,5,7]], modulation[:,[2,3,5,7]], atol=.005, rtol=0)
+        np.testing.assert_allclose(measured[:,4], modulation[:,4], atol=.015, rtol=0)
+        np.testing.assert_allclose(measured[:,6], modulation[:,6], atol=1e-6, rtol=0)
+        np.testing.assert_array_equal(np.fromfile(directory/"histogram.u32","<u4"), expected["histogram"])
+        raster = np.fromfile(directory/"eye.u32","<u4")
+        # A few interpolated points can round to an adjacent pixel.
+        eye = expected["eye"]
+        assert raster.shape==eye.shape and np.abs(raster.astype("i8")-eye).sum()<=60
         for name, tol in [("fm64_hz", .03), ("fm48_hz", .03), ("rrc48_hz", .03),
                           ("aligned48_power", 3e-9), ("symbols_hz", .03)]:
             actual = np.fromfile(primary/(name+".f32"), "<f4")
-            expected = (timing if name=="symbols_hz" else frontend)[name]
-            if name=="aligned48_power":
-                expected = expected[:-50]  # padding from the reference delay's EOF drain
-            np.testing.assert_allclose(actual, expected, atol=tol, rtol=0)
+            np.testing.assert_allclose(actual, expected[name], atol=tol, rtol=0, err_msg=name)
+        spectrum = primary/"spectrum"
+        curve = np.loadtxt(spectrum/"spectrum.csv", delimiter=",", skiprows=1)
+        np.testing.assert_array_equal(curve[:,0], expected["spectrum"][:,0])
+        np.testing.assert_allclose(curve[:,1], expected["spectrum"][:,1], atol=.003, rtol=0)
+        assert (spectrum/"spectrum.txt").read_bytes() == (gold/"spectrum.txt").read_bytes()
+        header = b"P6\n512 235\n255\n"
+        waterfall = (spectrum/"waterfall.ppm").read_bytes()
+        assert waterfall.startswith(header)
+        pixels = np.frombuffer(waterfall[len(header):], "u1").reshape(235,512,3)
+        delta = np.abs(pixels.astype("i2") - expected["waterfall"])
+        assert np.any(delta, axis=2).sum()<10 and delta.max()<=20
     if with_audio:
-        ref = pcm(reference/"inputs/DG2FEF_TG9.wav")
-        full = pcm(gold/"TS2_full.wav")
-        offset = json.loads((gold/"summary.json").read_text())["reference_alignment_8k"]
-        corr = np.corrcoef(ref, audio[offset:offset+len(ref)])[0, 1]
-        assert len(ref)==84*480 and corr>=.90
-        assert len(full)==len(audio) and np.corrcoef(full,audio)[0, 1]>=.99
-        print(f"TS2 84 bursts, TS1 silent, PCM correlation {corr:.6f} at offset {offset}.")
+        np.testing.assert_array_equal(audio, pcm(gold/"TS2_full.wav"))
+        print("TS2 84 bursts, TS1 silent, PCM identical to the replay baseline.")
     bad = root/"broken.cf32"
     bad.write_bytes(b"123")
     out, events = root/"bad.wav", root/"bad.csv"

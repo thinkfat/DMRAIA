@@ -12,7 +12,7 @@ void ChannelFrontend::process(const float* iq, std::size_t pairs, ChannelBlock& 
         float freq=(im==0 && re==0) ? 0 : std::atan2(im,re)*10185.9163578813f;
         prev_i=i; prev_q=q;
         out.fm64.push_back(freq);
-        // GNU Radio requires one sample beyond the 44-sample dot product.
+        // The resampler waits one sample beyond the 44-sample dot product.
         // Evaluate before writing that lookahead sample. Mirrored rings keep FIRs contiguous.
         if (--until_output==0) {
             float h=0, p=0;

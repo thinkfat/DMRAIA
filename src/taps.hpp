@@ -1,4 +1,4 @@
-// GNU Radio 3.10.12 M12.5 reference taps, rounded exactly to binary32.
+// Polyphase resampler and receive filter taps, rounded exactly to binary32.
 #pragma once
 namespace dmr {
 inline constexpr float rrc_taps[] = {
