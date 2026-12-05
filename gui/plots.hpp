@@ -215,24 +215,21 @@ protected:
             double height=d.height()*std::min(peak,frame->histogram[i])/peak;
             p.fillRect(QRectF(d.left()+i*d.width()/160,d.bottom()-height,d.width()/160+.25,height),trace);
         }
-        const auto& m=frame->modulation;
-        if(m.inner<=0) return;
-        const double center=m.offset-frame->plot_center_hz;
+        const auto& tones=frame->modulation.tones;
+        if(!tones) return;
         const double halfRange=scale.deviation_hz;
-        for(double sign:{-1.,1.}){
-            for(double hub:{m.inner,m.outer()}){
-                const double hz=center+sign*hub;
-                if(std::abs(hz)>halfRange) continue;
-                const double fraction=(hz+halfRange)/(2*halfRange);
-                const bool inner=hub==m.inner;
-                p.setPen(QPen(QColor(inner ? "#ffe083" : "#ff9bb7"),1,
-                              inner ? Qt::DashLine : Qt::SolidLine));
-                const double x=d.left()+fraction*d.width();
-                p.drawLine(QPointF(x,d.top()),QPointF(x,d.bottom()));
-                if(!eye.isNull()){
-                    const double y=c.bottom()-fraction*c.height();
-                    p.drawLine(QPointF(c.left(),y),QPointF(c.right(),y));
-                }
+        for(size_t i=0;i<tones->hz.size();++i){
+            const double hz=tones->hz[i]-frame->plot_center_hz;
+            if(std::abs(hz)>halfRange) continue;
+            const double fraction=(hz+halfRange)/(2*halfRange);
+            const bool inner=i==1 || i==2;
+            p.setPen(QPen(QColor(inner ? "#ffe083" : "#ff9bb7"),1,
+                          inner ? Qt::DashLine : Qt::SolidLine));
+            const double x=d.left()+fraction*d.width();
+            p.drawLine(QPointF(x,d.top()),QPointF(x,d.bottom()));
+            if(!eye.isNull()){
+                const double y=c.bottom()-fraction*c.height();
+                p.drawLine(QPointF(c.left(),y),QPointF(c.right(),y));
             }
         }
     }

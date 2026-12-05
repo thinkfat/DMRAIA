@@ -2,13 +2,22 @@
 #include <cstddef>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace dmr {
+struct ToneLevels {
+    // Frequencies relative to the receiver's tuned channel, in ascending order.
+    std::array<double,4> hz{};
+    double center_hz() const { return (hz[0]+hz[1]+hz[2]+hz[3])/4; }
+    // Inner midpoint minus outer midpoint, evaluated using the two side gaps.
+    double asymmetry_hz() const { return ((hz[1]-hz[0])-(hz[3]-hz[2]))/2; }
+};
 struct ModulationReading {
     uint64_t symbols{};
     bool valid{};
     double offset{}, inner{}, rms{}, relative{}, display_center{};
+    std::optional<ToneLevels> tones;
     double outer() const { return 3*inner; }
 };
 class Modulation {

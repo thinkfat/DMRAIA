@@ -188,18 +188,22 @@ deviations are ±648 Hz and ±1,944 Hz from the carrier.
 | Measurement | What it means |
 | --- | --- |
 | **Carrier offset / Δf (RX)** (Hz) | The fitted center of the four symbol levels relative to the receiver's tuned channel center. A positive offset places the signal above the tuned center. The reading includes any receiver frequency error. |
-| **Inner deviation** (Hz) | The distance from the fitted center to either of the two inner symbol levels. |
-| **Outer deviation** (Hz) | The distance from the fitted center to either outer symbol level. The four-level model constrains it to three times the inner deviation. |
+| **Symmetric inner / outer fit** (Hz) | The distances from the center to the inner and outer levels of the equally spaced model. In this fit, the outer deviation is three times the inner deviation. |
+| **Per-tone deviation** (Hz) | Four independently measured tone positions, shown from lowest to highest relative to their common center. The center gives all four tones equal weight regardless of how often each occurs. |
+| **Pair-center asymmetry** (Hz) | The midpoint of the two inner tones minus the midpoint of the two outer tones. A positive value puts the inner pair higher in frequency. A common shift of all tones cancels. Zero means the pairs share a center, even if the inner-to-outer spacing differs from the nominal DMR spacing. |
 | **RMS decision error** (Hz) | The root-mean-square difference between each measured symbol and the fitted level assigned to it. Larger values mean a wider spread around the decision levels. This is a decision residual rather than a bit error rate. |
 | **Relative RMS** | The RMS decision error divided by the fitted inner deviation. For example, 0.05 means the RMS error is 5% of the inner deviation. |
 | **Sync correlation** | The normalized similarity between the received 24-symbol sync field and a known DMR sync pattern. Values closer to 1 indicate a closer match. The panel names the matched pattern and shows whether timing is searching, locked, or locked with valid measurements. |
 
-The GUI averages carrier offset and deviation over the last 64 valid fits.
+The GUI averages carrier offset, the symmetric fit, and the four measured
+tones over the last 64 valid fits. Independent tone estimates start from
+the symmetric fit and refine each tone's mean using the nearer decisions.
 RMS values come from the latest valid fit. **Held** indicates that the
 latest fit was rejected and the displayed values are retained. The CLI
-exports per-window values and validity. With centering enabled, the eye and
-histogram subtract a separately smoothed carrier estimate from the plotted
-data. The carrier-offset readout remains relative to the tuned center.
+exports the symmetric fit and validity for each window. With centering
+enabled, the eye and histogram subtract a separately smoothed carrier
+estimate from the plotted data. The carrier-offset readout remains relative
+to the tuned center.
 
 - **4FSK eye diagram.** Overlays two-symbol traces from the matched-filter
   frequency signal. Time in milliseconds is horizontal and frequency
@@ -211,10 +215,10 @@ data. The carrier-offset readout remains relative to the tuned center.
   the count per bin is vertical. The peak spacing shows the measured
   deviation, while the peak widths show the spread of the decisions.
 
-Fitted inner levels appear as dashed yellow guides and outer levels as solid
-pink guides. They run horizontally in the eye and vertically in the
-histogram. Hovering reads the frequency deviation in Hz from the eye's
-vertical position or the histogram's horizontal position.
+Independently measured inner tones appear as dashed yellow guides and
+outer tones as solid pink guides. They run horizontally in the eye and
+vertically in the histogram. Hovering reads the frequency deviation in Hz
+from the eye's vertical position or the histogram's horizontal position.
 
 #### Reception status and counters
 

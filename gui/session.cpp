@@ -226,9 +226,14 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     });
 
     // Moving average of the last 64 accepted level fits (one hop = 64 symbols).
-    std::array<std::pair<double,double>,64> history{};
+    struct FitSample {
+        double offset{},inner{};
+        std::optional<ToneLevels> tones;
+    };
+    std::array<FitSample,64> history{};
     double offset_sum=0,inner_sum=0;
-    size_t fit_count=0,fit_pos=0;
+    ToneLevels tone_sum;
+    size_t fit_count=0,fit_pos=0,tone_count=0;
     Analyzer timing;
     Output out;
     Modulation modulation(p.scale.eye_traces);
@@ -248,9 +253,17 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
                 const auto& fit=modulation.reading();
                 if(!fit.valid) continue;
                 auto& old=history[fit_pos];
-                offset_sum+=fit.offset-old.first;
-                inner_sum+=fit.inner-old.second;
-                old={fit.offset,fit.inner};
+                offset_sum+=fit.offset-old.offset;
+                inner_sum+=fit.inner-old.inner;
+                if(old.tones){
+                    for(size_t i=0;i<tone_sum.hz.size();++i) tone_sum.hz[i]-=old.tones->hz[i];
+                    --tone_count;
+                }
+                if(fit.tones){
+                    for(size_t i=0;i<tone_sum.hz.size();++i) tone_sum.hz[i]+=fit.tones->hz[i];
+                    ++tone_count;
+                }
+                old={fit.offset,fit.inner,fit.tones};
                 fit_pos=(fit_pos+1)%history.size();
                 fit_count=std::min(fit_count+1,history.size());
             }
@@ -268,6 +281,10 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
             if(fit_count){
                 f.modulation.offset=offset_sum/fit_count;
                 f.modulation.inner=inner_sum/fit_count;
+            }
+            if(tone_count){
+                f.modulation.tones=tone_sum;
+                for(auto& hz:f.modulation.tones->hz) hz/=tone_count;
             }
             in.display->modulation=modulation;
         }

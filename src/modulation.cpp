@@ -2,6 +2,29 @@
 #include "level_fit.hpp"
 
 namespace dmr {
+namespace {
+constexpr int min_symbols_per_tone=9;
+std::optional<ToneLevels> fit_tones(const std::vector<double>& sorted,const LevelFit& seed) {
+    std::optional<ToneLevels> measured;
+    std::array<double,3> thresholds{seed.center-2*seed.step,seed.center,seed.center+2*seed.step};
+    for (int pass=0;pass<5;++pass) {
+        ToneLevels next;
+        auto first=sorted.begin();
+        for (size_t i=0;i<next.hz.size();++i) {
+            const auto end=i<thresholds.size() ? std::upper_bound(first,sorted.end(),thresholds[i]) : sorted.end();
+            const auto count=end-first;
+            if (count<min_symbols_per_tone) return measured;
+            next.hz[i]=std::accumulate(first,end,0.)/count;
+            first=end;
+        }
+        if (measured && next.hz==measured->hz) break;
+        measured=next;
+        for (size_t i=0;i<thresholds.size();++i) thresholds[i]=(next.hz[i]+next.hz[i+1])/2;
+    }
+    return measured;
+}
+}
+
 bool Modulation::symbol(float deviation) {
     history[last.symbols%history.size()]=deviation;
     ++last.symbols;
@@ -13,10 +36,11 @@ bool Modulation::symbol(float deviation) {
         values.push_back(x);
     }
     auto fit=fit_levels(values,sorted);
-    last.valid=fit.step>200 && fit.step<1300 && fit.normalized_mse<.5 && fit.least>=9;
+    last.valid=fit.step>200 && fit.step<1300 && fit.normalized_mse<.5 && fit.least>=min_symbols_per_tone;
     if (last.valid) {
         last.offset=fit.center; last.inner=fit.step;
         last.relative=std::sqrt(fit.normalized_mse); last.rms=last.relative*last.inner;
+        last.tones=fit_tones(sorted,fit);
         // Center candidates cross the float32 measurement boundary in the reference.
         float candidate=static_cast<float>(last.offset);
         if (!last_update || std::abs(candidate-previous_center)>1e-5) {
