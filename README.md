@@ -108,6 +108,8 @@ build/dmr_analyzer tests/reference/inputs/dmr_voice_64ksps.cfile
 ```
 
 The file picker uses the capture's `.txt` sidecar, when present, for raw format and channel bandwidth. Raw replay uses the recorded rate and tuner offset when available and falls back to the receiver configuration. Real-time replay retains the final display at the end of the file.
+The **Replay information** table shows playback and sync status, the sync
+pattern, and the call details for both timeslots.
 
 During RTL-SDR reception, **Start capture** records the raw input in the
 current working directory as `dmr-iq-YYYYMMDD-HHMMSS-mmm.cu8`. The app
@@ -418,9 +420,9 @@ whose ABI and format match.
 
 The core tracks both timeslots independently of audio selection. It validates Full Link Control from Voice LC Headers and Terminators using the Golay slot type, BPTC(196,96) and masked Reed–Solomon check bytes. Embedded LC supports joining a call already in progress. Fragments B through E must be 2,880 samples apart in the same slot and pass row, column and five-bit checksum checks.
 
-The GUI shows the transmitted **Talker Alias** below the source ID for
-each timeslot once it has received the complete alias and identified the
-talker. It supports the standard Embedded LC format, including 7-bit ASCII,
+The GUI appends the transmitted **Talker Alias** to the source ID as
+`, TA: …` once it has received the complete alias and identified the talker.
+It supports the standard Embedded LC format, including 7-bit ASCII,
 8-bit Latin-1, UTF-8, and UTF-16BE. A new call on that slot clears the
 previous alias.
 [ETSI TS 102 361-2, sections 5.4.3 and 7.1.1.4–5](https://www.etsi.org/deliver/etsi_ts/102300_102399/10236102/02.05.01_60/ts_10236102v020501p.pdf#page=74)

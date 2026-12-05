@@ -295,12 +295,6 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Modulationswerte gehalten</translation>
         </message>
         <message>
-            <source>
-Talker Alias  %1</source>
-            <translation>
-Sprecheralias  %1</translation>
-        </message>
-        <message>
             <source>Calibrate power…</source>
             <translation>Pegel kalibrieren…</translation>
         </message>
@@ -413,16 +407,40 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Suche</translation>
         </message>
         <message>
-            <source>TS%1   %2
-Individual to  %3     Source ID  %4</source>
-            <translation>TS%1   %2
-Einzelruf an  %3     Quell-ID  %4</translation>
+            <source>Individual to</source>
+            <translation>Einzelruf an</translation>
         </message>
         <message>
-            <source>TS%1   %2
-TG  %3     Source ID  %4</source>
-            <translation>TS%1   %2
-TG  %3     Quell-ID  %4</translation>
+            <source>TG</source>
+            <translation>TG</translation>
+        </message>
+        <message>
+            <source>Reception status</source>
+            <translation>Empfangsstatus</translation>
+        </message>
+        <message>
+            <source>Replay information</source>
+            <translation>Wiedergabeinfo</translation>
+        </message>
+        <message>
+            <source>Status</source>
+            <translation>Status</translation>
+        </message>
+        <message>
+            <source>Sync status</source>
+            <translation>Sync-Status</translation>
+        </message>
+        <message>
+            <source>Sync pattern</source>
+            <translation>Sync-Muster</translation>
+        </message>
+        <message>
+            <source>Destination</source>
+            <translation>Ziel</translation>
+        </message>
+        <message>
+            <source>Source ID</source>
+            <translation>Quell-ID</translation>
         </message>
         <message>
             <source>DMR Air Interface Analyzer</source>

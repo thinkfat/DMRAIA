@@ -26,6 +26,7 @@ int main(int argc,char** argv) {
     window.show();
     auto* state=window.findChild<QLabel*>("receptionState");
     auto* ts2=window.findChild<QLabel*>("ts2");
+    auto* replayInfo=window.findChild<QGroupBox*>("receptionInfo");
     auto* tone=window.findChild<QLabel*>("lowerOuterTone");
     auto* upperTone=window.findChild<QLabel*>("upperOuterTone");
     auto* asymmetry=window.findChild<QLabel*>("pairAsymmetry");
@@ -34,7 +35,9 @@ int main(int argc,char** argv) {
     auto* device=window.findChild<QSpinBox*>("deviceIndex");
     auto* button=window.findChild<QPushButton*>("start");
     if(source->isEnabled() || device->isEnabled() || button->text()!="Stop")return 1;
-    if(!tone || !upperTone || !asymmetry)return 1;
+    if(!tone || !upperTone || !asymmetry ||
+       !replayInfo || replayInfo->title()!="Replay information" ||
+       ts2->parentWidget()!=replayInfo || !ts2->alignment().testFlag(Qt::AlignRight))return 1;
     button->click();
     if(!source->isEnabled() || button->text()!="Start")return 1;
     button->click();
@@ -56,8 +59,13 @@ int main(int argc,char** argv) {
                !tone->alignment().testFlag(Qt::AlignRight))return 1;
             auto* table=tone->parentWidget();
             const auto* tableLayout=qobject_cast<QGridLayout*>(table->layout());
+            const auto* replayLayout=qobject_cast<QGridLayout*>(replayInfo->layout());
             const auto* sidebar=table->parentWidget();
-            if(!tableLayout || !sidebar || !sidebar->layout())return 1;
+            if(!tableLayout || !replayLayout || !sidebar || !sidebar->layout() ||
+               tableLayout->contentsMargins()!=replayLayout->contentsMargins() ||
+               tableLayout->horizontalSpacing()!=replayLayout->horizontalSpacing() ||
+               tableLayout->verticalSpacing()!=replayLayout->verticalSpacing() ||
+               replayLayout->columnStretch(0)!=1 || replayLayout->columnStretch(1)!=3)return 1;
             const int item=tableLayout->indexOf(asymmetry);
             if(item<0)return 1;
             int row,column,rowSpan,columnSpan;

@@ -84,7 +84,12 @@ class Window : public QWidget {
     int rf_requested=190,if_requested=2;
     QCheckBox *center=new QCheckBox(tr("Center plots")),*eye=new QCheckBox(tr("Show eye diagram")),
               *track=new QCheckBox(tr("Track decision levels")),*sound=new QCheckBox(tr("Audio"));
-    QLabel *state=new QLabel,*syncState=new QLabel,*lane1=new QLabel,*lane2=new QLabel,*audioState=new QLabel;
+    QLabel *state=new QLabel,*syncState=new QLabel,*syncPattern=new QLabel,*audioState=new QLabel;
+    QGroupBox* receptionInfo=new QGroupBox;
+    struct SlotInfo {
+        QLabel *state,*destinationLabel,*destination,*source;
+    };
+    std::array<SlotInfo,2> slotInfo{};
     QLabel* captureState=new QLabel;
     QLabel* modulationStatus=new QLabel;
     enum Measurement {
@@ -296,13 +301,48 @@ class Window : public QWidget {
         if(sound->isChecked() && session.running() && session.audio_available)
             audio.open(session.selection);
     }
-    QWidget* measurementPanel() {
-        auto* panel=new QGroupBox(tr("Measurements"));
+    static QGridLayout* informationGrid(QGroupBox* panel) {
         auto* grid=new QGridLayout(panel);
         grid->setContentsMargins(6,6,6,6);
         grid->setColumnStretch(0,1);
         grid->setHorizontalSpacing(2);
         grid->setVerticalSpacing(1);
+        return grid;
+    }
+    void buildReceptionInfo() {
+        auto* grid=informationGrid(receptionInfo);
+        grid->setColumnStretch(1,3);
+        int row=0;
+        auto add=[&](const QString& name,QLabel* value){
+            auto* label=new QLabel(name);
+            label->setWordWrap(true);
+            value->setWordWrap(true);
+            value->setTextFormat(Qt::PlainText);
+            value->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+            grid->addWidget(label,row,0);
+            grid->addWidget(value,row++,1);
+            return label;
+        };
+        add(tr("Status"),state);
+        add(tr("Sync status"),syncState);
+        add(tr("Sync pattern"),syncPattern);
+        for(size_t i=0;i<slotInfo.size();++i){
+            auto& lane=slotInfo[i];
+            lane.state=new QLabel;
+            lane.destination=new QLabel;
+            lane.source=new QLabel;
+            auto* title=add(QStringLiteral("TS%1").arg(i+1),lane.state);
+            auto font=title->font();
+            font.setBold(true);
+            title->setFont(font);
+            lane.destinationLabel=add(tr("Destination"),lane.destination);
+            add(tr("Source ID"),lane.source);
+        }
+        slotInfo[1].source->setObjectName("ts2");
+    }
+    QWidget* measurementPanel() {
+        auto* panel=new QGroupBox(tr("Measurements"));
+        auto* grid=informationGrid(panel);
         int row=0;
         auto heading=[&](const QString& text,int column,int span,Qt::Alignment alignment){
             auto* label=new QLabel(text);
@@ -392,6 +432,7 @@ class Window : public QWidget {
     void display() {
         auto f=session.snapshot();
         plots->set(f);
+        receptionInfo->setTitle(live() ? tr("Reception status") : tr("Replay information"));
         state->setText(sessionMessage(session.state()));
         controls();
         run->setText(session.running() ? tr("Stop") : tr("Start"));
@@ -407,19 +448,23 @@ class Window : public QWidget {
                             session.audio_available ? audio.status :
                             f ? tr("No audio decoder installed") : QString{});
         displayMeasurements(f.get());
-        if(!f){syncState->clear();lane1->clear();lane2->clear();return;}
-        const auto sync=f->measuring ? tr("Sync locked · measuring") : f->locked ? tr("Sync locked") : tr("Searching");
-        syncState->setText(f->pattern.empty() ? sync : sync+" · "+QString::fromStdString(f->pattern));
-        for(int i=0;i<2;++i){const auto& r=f->lanes[i];
-            bool individual=r.destination && r.destination->kind==dmr::DestinationKind::individual;
-            auto format=individual ? tr("TS%1   %2\nIndividual to  %3     Source ID  %4")
-                                   : tr("TS%1   %2\nTG  %3     Source ID  %4");
-            auto text=format.arg(i+1)
-                .arg(receptionLabel(r.state)).arg(r.destination?QString::number(r.destination->id):"—")
-                .arg(r.source?QString::number(*r.source):"—");
+        const auto missing=QStringLiteral("—");
+        syncState->setText(!f ? missing : f->measuring ? tr("Sync locked · measuring") :
+                          f->locked ? tr("Sync locked") : tr("Searching"));
+        syncPattern->setText(f && !f->pattern.empty() ? QString::fromStdString(f->pattern) : missing);
+        const dmr::SlotRow empty;
+        for(size_t i=0;i<slotInfo.size();++i){
+            const auto& r=f ? f->lanes[i] : empty;
+            auto& lane=slotInfo[i];
+            lane.state->setText(f ? receptionLabel(r.state) : missing);
+            lane.destinationLabel->setText(!r.destination ? tr("Destination") :
+                r.destination->kind==dmr::DestinationKind::individual ? tr("Individual to") : tr("TG"));
+            lane.destination->setText(r.destination ? QString::number(r.destination->id) : missing);
+            auto text=r.source ? QString::number(*r.source) : missing;
             if(!r.talker_alias.empty())
-                text+=tr("\nTalker Alias  %1").arg(QString::fromStdString(r.talker_alias));
-            (i?lane2:lane1)->setText(text);}
+                text+=QStringLiteral(", TA: ")+QString::fromStdString(r.talker_alias);
+            lane.source->setText(text);
+        }
     }
     template<class Widget,class Signal>
     void bind(const QString& key,Widget* widget,const char* property,Signal changed) {
@@ -444,7 +489,8 @@ public:
         path->setObjectName("inputFile");run->setObjectName("start");slot->setObjectName("timeslot");
         captureButton->setObjectName("captureIq");
         calibrate->setObjectName("calibratePower");
-        state->setObjectName("receptionState");lane2->setObjectName("ts2");
+        state->setObjectName("receptionState");
+        receptionInfo->setObjectName("receptionInfo");
         setWindowTitle(tr("DMR Air Interface Analyzer"));resize(1420,880);
         auto* layout=new QHBoxLayout(this);layout->addWidget(plots,2);
         auto* panel=new QWidget;auto* column=new QVBoxLayout(panel);
@@ -489,8 +535,8 @@ public:
         column->addWidget(audioState);column->addWidget(center);column->addWidget(eye);column->addWidget(track);
         center->setToolTip(tr("Center eye diagram and histogram"));
         for(auto* c:{sound,eye,center})c->setChecked(true);
-        for(auto* label:{state,syncState,lane1,lane2}){label->setWordWrap(true);column->addWidget(label);}
-        for(auto* label:{lane1,lane2}) label->setTextFormat(Qt::PlainText);
+        buildReceptionInfo();
+        column->addWidget(receptionInfo);
         modulationStatus->setText(tr("Modulation readings held"));
         column->addWidget(measurementPanel());
         column->addStretch();
