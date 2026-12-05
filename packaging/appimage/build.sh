@@ -2,8 +2,14 @@
 set -euo pipefail
 
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-build_dir=$(realpath -m "${1:?Usage: build.sh BUILD_DIR OUTPUT_DIR}")
-output_dir=$(realpath -m "${2:?Usage: build.sh BUILD_DIR OUTPUT_DIR}")
+build_dir=$(realpath -m "${1:?Usage: build.sh BUILD_DIR OUTPUT_DIR [VERSION]}")
+output_dir=$(realpath -m "${2:?Usage: build.sh BUILD_DIR OUTPUT_DIR [VERSION]}")
+version=${3:-}
+if [[ -n "$version" && ! "$version" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]*$ ]]; then
+    echo "Invalid AppImage version: $version" >&2
+    exit 1
+fi
+output_name="DMR-Analyzer${version:+-${version}}-x86_64.AppImage"
 work_dir=$(mktemp -d)
 audio_server=
 analyzer=
@@ -33,7 +39,6 @@ echo '15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724  linuxdep
 chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
 
 mkdir -p "$output_dir"
-output_name=DMR-Analyzer-x86_64.AppImage
 rtl_library=$(dpkg-query -L librtlsdr2 | grep '/librtlsdr\.so\.2$')
 export APPIMAGE_EXTRACT_AND_RUN=1
 export EXTRA_PLATFORM_PLUGINS=libqoffscreen.so

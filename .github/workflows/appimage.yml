@@ -28,7 +28,13 @@ jobs:
             qt6-tools-dev-tools qt6-l10n-tools qt6-translations-l10n
 
       - name: Build, test and package
-        run: bash packaging/appimage/build.sh "${RUNNER_TEMP}/dmr-build" "${RUNNER_TEMP}/dmr-dist"
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="${GITHUB_SHA:0:12}"
+          fi
+          bash packaging/appimage/build.sh "${RUNNER_TEMP}/dmr-build" "${RUNNER_TEMP}/dmr-dist" "$version"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -55,7 +61,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          files=(dist/DMR-Analyzer-x86_64.AppImage dist/DMR-Analyzer-x86_64.AppImage.sha256)
+          appimage="dist/DMR-Analyzer-${TAG}-x86_64.AppImage"
+          files=("$appimage" "$appimage.sha256")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}"
           else

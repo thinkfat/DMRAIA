@@ -34,12 +34,14 @@ interface. Live reception requires host USB permissions for the RTL-SDR device.
 Run the workflow manually to download a test build from the Actions run.
 Pushing a version tag such as `v0.1.0` creates a GitHub Release or attaches
 the AppImage and its SHA-256 checksum to the existing release for that tag.
-To run a downloaded AppImage:
+Both filenames include the tag. A manual workflow run from a branch uses
+the first 12 characters of the commit hash. To run a downloaded AppImage
+from the example release, use:
 
 ```sh
-sha256sum --check DMR-Analyzer-x86_64.AppImage.sha256
-chmod +x DMR-Analyzer-x86_64.AppImage
-./DMR-Analyzer-x86_64.AppImage
+sha256sum --check DMR-Analyzer-v0.1.0-x86_64.AppImage.sha256
+chmod +x DMR-Analyzer-v0.1.0-x86_64.AppImage
+./DMR-Analyzer-v0.1.0-x86_64.AppImage
 ```
 
 On systems without FUSE support, run it with `--appimage-extract-and-run`.
