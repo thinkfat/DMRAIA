@@ -79,7 +79,7 @@ int main(int argc, char** argv)
     }
     dmr::InputProfile p;
     p.file = argv[1];
-    p.scale.update_interval_ms = 125;
+    p.scale.update_interval_ms = 25;
     constexpr uint64_t final_sample = 949379;
     const uint64_t update_interval =
         uint64_t(p.scale.update_interval_ms) * 48000 / 1000;
@@ -91,6 +91,8 @@ int main(int argc, char** argv)
     dmr::Session session;
     std::vector<int16_t> pcm;
     int updates = 0;
+    int measurement_updates = 0;
+    uint64_t measured_symbols = 0;
     uint64_t pos = 0;
     std::shared_ptr<const dmr::DisplayFrame> held;
     std::vector<uint32_t> previous_water;
@@ -125,6 +127,11 @@ int main(int argc, char** argv)
             }
             pos = frame->samples;
             ++updates;
+            const auto count = frame->measurements.modulation.symbols;
+            if (count != measured_symbols) {
+                measured_symbols = count;
+                ++measurement_updates;
+            }
         }
         std::this_thread::sleep_for(10ms);
     }
@@ -142,6 +149,8 @@ int main(int argc, char** argv)
                 end->water_pixels.size() == 231 * 512 &&
                 end->eye_pixels.size() == 480 * 300,
             "Display updates");
+    require(measurement_updates > 10 && measurement_updates * 3 < updates,
+            "Measurement refresh did not stay slower than plot refresh");
     require(end->samples == final_sample && end->bursts == 84,
             "Timing or voice");
     require(end->lanes[1].source == 2636678 && end->lanes[1].tg == 9 &&

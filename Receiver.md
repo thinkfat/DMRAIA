@@ -120,8 +120,10 @@ to change state. Within an active segment it correlates against known
 recovers lock as new evidence arrives. Valid timing supplies frequency
 decisions and two-symbol eye traces to [Modulation](src/modulation.cpp).
 This block fits carrier offset and tone deviations from the verified
-symbols and prepares the histogram and eye density. The GUI also
-averages carrier and tone estimates over recent valid fits.
+symbols and prepares the histogram and eye density. The GUI averages the
+tone markers over recent valid fits. The **Measurements** table applies a
+two-second exponential average to the modulation fits, sync correlation,
+and SNR. It refreshes these readings at up to four updates per second.
 
 The timing path estimates Channel SNR from the aligned power during
 signal and noise intervals. This uses a separate estimate from the

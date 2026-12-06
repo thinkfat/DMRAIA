@@ -16,6 +16,48 @@
 
 namespace dmr {
 namespace {
+constexpr double measurement_time_constant_s = 2.;
+constexpr uint64_t measurement_interval = Spectrum::rate / 4;
+
+double measurement_weight(uint64_t samples)
+{
+    return -std::expm1(-double(samples) /
+                       (Spectrum::rate * measurement_time_constant_s));
+}
+
+void smooth_signal(std::optional<double>& average, double value, double weight)
+{
+    if (std::isfinite(value) && value > -990) {
+        const double previous = average.value_or(value);
+        average = previous + weight * (value - previous);
+    }
+}
+
+void smooth_fit(ModulationReading& average,
+                const ModulationReading& fit,
+                double weight)
+{
+    if (!average.symbols) {
+        average = fit;
+        return;
+    }
+    average.symbols = fit.symbols;
+    average.offset += weight * (fit.offset - average.offset);
+    average.inner += weight * (fit.inner - average.inner);
+    average.rms += weight * (fit.rms - average.rms);
+    average.relative = average.rms / average.inner;
+    if (fit.tones) {
+        if (!average.tones) {
+            average.tones = fit.tones;
+            return;
+        }
+        for (std::size_t i = 0; i < fit.tones->hz.size(); ++i) {
+            auto& hz = average.tones->hz[i];
+            hz += weight * (fit.tones->hz[i] - hz);
+        }
+    }
+}
+
 struct PlotJob {
     std::shared_ptr<DisplayFrame> frame;
     Modulation modulation;
@@ -455,7 +497,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     bool previous_measuring = false;
     uint64_t elapsed_start = 0;
     uint64_t elapsed_samples = 0;
-    std::optional<double> last_snr;
+    uint64_t previous_snapshot = 0;
+    uint64_t panel_updated = 0;
+    MeasurementReadings averages;
+    MeasurementReadings displayed;
+    // Each accepted fit adds one hop of 64 symbols at ten samples per symbol.
+    const double fit_weight = measurement_weight(64 * 10);
     DspStage<SymbolInput> symbols("dmr-timing", [&](SymbolInput in) {
         if (in.reset_timing) {
             timing = Analyzer{};
@@ -471,7 +518,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             previous_track = false;
             previous_measuring = false;
             elapsed_samples = 0;
-            last_snr.reset();
+            panel_updated = 0;
+            averages = {};
+            displayed = {};
         }
         if (in.threshold != previous_threshold) {
             timing.set_threshold(in.threshold);
@@ -492,6 +541,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 if (!fit.valid) {
                     continue;
                 }
+                smooth_fit(averages.modulation, fit, fit_weight);
                 auto& old = history[fit_pos];
                 offset_sum += fit.offset - old.offset;
                 inner_sum += fit.inner - old.inner;
@@ -519,23 +569,44 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             auto& f = *in.display->frame;
             auto status = timing.status();
             f.measuring = std::get<bool>(status.at("stream_valid"));
+            f.modulation = modulation.reading();
             if (f.measuring) {
                 if (!previous_measuring) {
                     elapsed_start = f.samples;
                 }
                 elapsed_samples = f.samples - elapsed_start;
-                const auto snr = std::get<double>(status.at("channel_snr_db"));
-                if (std::isfinite(snr) && snr > -990) {
-                    last_snr = snr;
+                const auto weight = measurement_weight(
+                    previous_measuring ? f.samples - previous_snapshot
+                                       : in.hz.size());
+                smooth_signal(averages.snr,
+                              std::get<double>(status.at("channel_snr_db")),
+                              weight);
+                smooth_signal(averages.correlation,
+                              std::get<double>(status.at("sync_correlation")),
+                              weight);
+                const bool update_panel =
+                    f.samples - panel_updated >= measurement_interval;
+                if (update_panel || !displayed.snr) {
+                    displayed.snr = averages.snr;
+                }
+                if (update_panel || !displayed.correlation) {
+                    displayed.correlation = averages.correlation;
+                }
+                if (f.modulation.valid &&
+                    (update_panel || !displayed.modulation.symbols)) {
+                    displayed.modulation = averages.modulation;
+                }
+                if (update_panel) {
+                    panel_updated = f.samples;
                 }
             }
+            previous_snapshot = f.samples;
             previous_measuring = f.measuring;
             f.elapsed_samples = elapsed_samples;
-            f.snr = last_snr;
             f.locked = std::get<bool>(status.at("locked"));
             f.pattern = std::get<std::string>(status.at("sync_pattern"));
-            f.correlation = std::get<double>(status.at("sync_correlation"));
-            f.modulation = modulation.reading();
+            f.measurements = displayed;
+            f.measurements.modulation.valid = f.modulation.valid;
             if (fit_count) {
                 f.modulation.offset = offset_sum / fit_count;
                 f.modulation.inner = inner_sum / fit_count;

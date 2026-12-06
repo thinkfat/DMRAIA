@@ -869,11 +869,14 @@ class Window : public QWidget {
         bool held = false;
         if (frame) {
             measure(elapsed, frame->elapsed_samples / 48000., 1);
-            measure(correlation, frame->correlation, 3);
-            if (frame->snr) {
-                measure(snr, *frame->snr, 1);
+            const auto& readings = frame->measurements;
+            if (readings.correlation) {
+                measure(correlation, *readings.correlation, 3);
             }
-            const auto& m = frame->modulation;
+            if (readings.snr) {
+                measure(snr, *readings.snr, 1);
+            }
+            const auto& m = readings.modulation;
             if (m.symbols >= 256 && m.inner > 0) {
                 measure(carrier_offset, m.offset, 1);
                 measure(symmetric_inner, m.inner, 1);

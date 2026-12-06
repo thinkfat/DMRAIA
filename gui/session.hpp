@@ -54,6 +54,11 @@ struct InputProfile {
     RtlGainLevels recorded_gain;
     PowerOffsets power_offsets;
 };
+struct MeasurementReadings {
+    std::optional<double> correlation;
+    std::optional<double> snr;
+    ModulationReading modulation;
+};
 struct DisplayFrame {
     uint64_t samples = 0;
     uint64_t elapsed_samples = 0;
@@ -62,10 +67,9 @@ struct DisplayFrame {
     bool locked = false;
     bool has_spectrum = false;
     double channel_dbfs = 0;
-    double correlation = 0;
-    std::optional<double> snr;
     std::optional<double> power_calibration_offset_db;
     std::string pattern;
+    MeasurementReadings measurements;
     ModulationReading modulation;
     double plot_center_hz = 0;
     std::array<SlotRow, 2> lanes{};

@@ -172,6 +172,11 @@ label. The spectrum readings appear below the channel spectrum. A dash
 marks a measurement that is unavailable for the current input or signal.
 **Elapsed time** starts over each time the sync status changes to
 **Sync locked · measuring** and holds its last value when measurement stops.
+Channel SNR, sync correlation, and the modulation readings use exponential
+smoothing with a two-second time constant during measurement. The first
+valid values appear immediately, followed by updates at roughly four per
+second or less, even when the plots update faster. The table holds the
+values when measurement stops.
 
 By default, power measurements are relative to the digital IQ scale. **dBFS** expresses
 power relative to full scale, **dBFS/Hz** expresses power spectral density
@@ -209,7 +214,7 @@ path. While the RF gate is open, it averages power above the trigger as
 signal plus noise. While the gate is closed, it averages power below the
 gate-off threshold, 3 dB below the trigger, as noise. SNR is the ratio of
 the estimated signal power after noise subtraction to the estimated noise.
-Each gate opening starts a fresh signal average. The GUI updates SNR when
+Each gate opening starts a fresh signal average. The GUI smooths SNR when
 the sync status is **Sync locked · measuring** and a valid estimate is
 available. At other times it holds the last valid estimate.
 It shows a dash until the first valid estimate for the current reception
@@ -248,12 +253,12 @@ deviations are ±648 Hz and ±1,944 Hz from the carrier.
 | **Relative RMS** | The RMS decision error divided by the fitted inner deviation. For example, 0.05 means the RMS error is 5% of the inner deviation. |
 | **Sync correlation** | The normalized similarity between the received 24-symbol sync field and a known DMR sync pattern. Values closer to 1 indicate a closer match. The panel names the matched pattern and shows whether timing is searching, locked, or locked with valid measurements. |
 
-The GUI averages carrier offset, the symmetric fit, and the four measured
-tones over the last 64 valid fits. Independent tone estimates start from
-the symmetric fit and refine each tone's mean using the nearer decisions.
-RMS values come from the latest valid fit. **Modulation readings held** indicates that the
-latest fit was rejected and the displayed values are retained. The CLI
-exports the symmetric fit and validity for each window. With centering
+The plot markers use the last 64 valid fits for the individual tones.
+Independent tone estimates start from the symmetric fit and refine each tone's
+mean using the nearer decisions. The **Measurements** table smooths valid
+fits for carrier offset, deviation, and RMS along with the individual tones.
+**Modulation readings held** indicates that the latest fit was rejected.
+The CLI exports the symmetric fit and validity for each window. With centering
 enabled, the eye and histogram subtract a separately smoothed carrier
 estimate from the plotted data. The carrier-offset readout remains relative
 to the tuned center.
