@@ -133,10 +133,6 @@ void Analyzer::frame(Output& out) {
     double level=0;
     for(float v:power_frame) level+=std::max(0.f,v)*.1;
     power_db=db(level);
-    // Frame-rate smoothing makes the power displays independent of scheduler chunks.
-    if(level<off_power && level>1e-20) noise=noise<0?level:noise+.00035*(level-noise);
-    if(level>=on_power) signal=signal<0?level:signal+.0007*(level-signal);
-    snr=signal>noise && noise>0?db((signal-noise)/noise):-999;
     bool was_active=active,was_locked=locked,was_valid=valid;
     if(active) {
         low=level<off_power?low+1:0;
@@ -145,6 +141,14 @@ void Analyzer::frame(Output& out) {
         high=level>=on_power?high+1:0;
         if(high>=3) active=true;
     }
+    // Keep the noise estimate between receptions and start a fresh signal estimate.
+    if(!active) {
+        signal=-1;
+        if(level<off_power && level>1e-20) noise=noise<0?level:noise+.00035*(level-noise);
+    } else if(level>=on_power) {
+        signal=signal<0?level:signal+.0007*(level-signal);
+    }
+    snr=signal>noise && noise>0?db((signal-noise)/noise):-999;
     if(active!=was_active) {
         low=high=since=check=tracker=eye_since=bad=0;
         cursor=filled=0;

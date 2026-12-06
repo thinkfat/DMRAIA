@@ -42,7 +42,8 @@ struct InputProfile {
 struct DisplayFrame {
     uint64_t samples=0,elapsed_samples=0,bursts=0;
     bool measuring=false,locked=false,has_spectrum=false;
-    double channel_dbfs=0,correlation=0,snr=-999;
+    double channel_dbfs=0,correlation=0;
+    std::optional<double> snr;
     std::optional<double> power_calibration_offset_db;
     std::string pattern;
     ModulationReading modulation;

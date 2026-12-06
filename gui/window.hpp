@@ -378,6 +378,9 @@ class Window : public QWidget {
         // Discretionary hyphens allow these labels to fit a narrower column.
         add(correlation,tr("Sync corre\u00adlation"));
         add(snr,tr("Channel SNR"),"dB");
+        measurementValues[snr]->setObjectName("channelSnr");
+        measurementValues[snr]->setToolTip(tr("Estimated from the current signal and the noise measured during pauses. "
+                                             "The display updates while the sync status is “Sync locked · measuring” and holds the last estimate otherwise."));
         section(tr("Modulation"));
         add(carrierOffset,tr("Carrier offset"),"Hz");
         add(symmetricInner,tr("Sym. fit (in / out)"),"Hz",symmetricOuter);
@@ -409,7 +412,7 @@ class Window : public QWidget {
         if(frame){
             measure(elapsed,frame->elapsed_samples/48000.,1);
             measure(correlation,frame->correlation,3);
-            if(frame->snr> -990) measure(snr,frame->snr,1);
+            if(frame->snr) measure(snr,*frame->snr,1);
             const auto& m=frame->modulation;
             if(m.symbols>=256 && m.inner>0){
                 measure(carrierOffset,m.offset,1);

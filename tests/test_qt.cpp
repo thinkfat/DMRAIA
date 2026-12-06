@@ -18,6 +18,8 @@ int main(int argc,char** argv) {
     settings.setValue("sdr/frequency_correction_ppm",-17);
     settings.setValue("sdr/sample_rate",1024000);
     settings.setValue("sdr/tuner_offset_hz",100000);
+    // The reference recording has a noise floor above the live default trigger.
+    settings.setValue("gui/threshold_dbfs",-42);
     settings.sync();
     auto edited=ReceiverConfig::load();
     if(edited.rate!=1024000 || edited.offset!=100000 || edited.ppm!=-17)return 1;
@@ -27,6 +29,7 @@ int main(int argc,char** argv) {
     auto* state=window.findChild<QLabel*>("receptionState");
     auto* sync=window.findChild<QLabel*>("syncStatus");
     auto* elapsed=window.findChild<QLabel*>("elapsedTime");
+    auto* snr=window.findChild<QLabel*>("channelSnr");
     auto* gate=window.findChild<QSpinBox*>("triggerThreshold");
     auto* ts2=window.findChild<QLabel*>("ts2");
     auto* replayInfo=window.findChild<QGroupBox*>("receptionInfo");
@@ -38,7 +41,7 @@ int main(int argc,char** argv) {
     auto* device=window.findChild<QSpinBox*>("deviceIndex");
     auto* button=window.findChild<QPushButton*>("start");
     if(source->isEnabled() || device->isEnabled() || button->text()!="Stop")return 1;
-    if(!tone || !upperTone || !asymmetry || !sync || !elapsed || !gate ||
+    if(!tone || !upperTone || !asymmetry || !sync || !elapsed || !snr || !gate ||
        !replayInfo || replayInfo->title()!="Replay information" ||
        ts2->parentWidget()!=replayInfo || !ts2->alignment().testFlag(Qt::AlignRight))return 1;
     button->click();
@@ -46,30 +49,56 @@ int main(int argc,char** argv) {
     button->click();
     QElapsedTimer t;t.start();
     bool switched=false,heard=false;
-    enum class ClockCheck {initial, measuring, interrupted, resuming, verified};
+    enum class ClockCheck {initial, measuring, interrupted, holding, resuming, verified};
     auto clockCheck=ClockCheck::initial;
+    QElapsedTimer hold;
+    QString heldTime,lastSnr=QStringLiteral("—");
+    bool snrUpdatedAfterResume=false;
     const int threshold=gate->value();
     while(t.elapsed()<32000) {
         app.processEvents();QThread::msleep(10);
         const bool measuring=sync->text()=="Sync locked · measuring";
+        const auto displayedSnr=snr->text();
+        if(displayedSnr!=lastSnr){
+            bool snrOk=false;
+            window.locale().toDouble(displayedSnr,&snrOk);
+            if(!measuring || !snrOk){
+                std::fprintf(stderr,"Channel SNR changed without a valid measurement\n");
+                return 1;
+            }
+            lastSnr=displayedSnr;
+            if(clockCheck==ClockCheck::resuming || clockCheck==ClockCheck::verified)
+                snrUpdatedAfterResume=true;
+        }
         bool elapsedOk=false;
         const auto seconds=window.locale().toDouble(elapsed->text(),&elapsedOk);
         if(measuring && (clockCheck==ClockCheck::initial || clockCheck==ClockCheck::resuming)){
             if(!elapsedOk || seconds>.2)return 1;
             clockCheck=clockCheck==ClockCheck::initial ? ClockCheck::measuring : ClockCheck::verified;
         }
-        if(measuring && clockCheck==ClockCheck::measuring && elapsedOk && seconds>=.4){
+        if(measuring && clockCheck==ClockCheck::measuring && elapsedOk && seconds>=.4 &&
+           lastSnr!=QStringLiteral("—")){
             gate->setValue(0);
             clockCheck=ClockCheck::interrupted;
         }
         if(!measuring && clockCheck==ClockCheck::interrupted){
-            gate->setValue(threshold);
-            clockCheck=ClockCheck::resuming;
+            if(!elapsedOk || seconds<.4)return 1;
+            heldTime=elapsed->text();
+            hold.start();
+            clockCheck=ClockCheck::holding;
+        }
+        if(clockCheck==ClockCheck::holding){
+            if(measuring || elapsed->text()!=heldTime)return 1;
+            if(hold.elapsed()>=350){
+                gate->setValue(threshold);
+                clockCheck=ClockCheck::resuming;
+            }
         }
         if(ts2->text().contains("2636678")) heard=true;
         if(heard && !switched){select->setCurrentIndex(1);switched=true;}
         if(state->text()=="End of file") {
-            if(clockCheck!=ClockCheck::verified || !switched || !ts2->text().contains("2636678") ||
+            if(clockCheck!=ClockCheck::verified || !snrUpdatedAfterResume || !switched ||
+               !ts2->text().contains("2636678") ||
                window.grab().isNull())return 1;
             bool toneOk=false,upperToneOk=false,asymmetryOk=false;
             const auto toneValue=window.locale().toDouble(tone->text(),&toneOk);

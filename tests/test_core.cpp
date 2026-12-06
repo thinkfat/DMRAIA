@@ -1,4 +1,5 @@
 #include "analyzer.hpp"
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -7,7 +8,25 @@
 static void require(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
 }
+static void check_channel_snr() {
+    dmr::Analyzer analyzer;
+    dmr::Output out;
+    std::array<float,100> hz{},power;
+    auto feed=[&](float level,int frames){
+        power.fill(level);
+        analyzer.process(hz.data(),power.data(),10*frames,out);
+        return std::get<double>(analyzer.status().at("channel_snr_db"));
+    };
+    constexpr float noise=1e-9f;
+    require(feed(noise,10)==-999,"Noise-only channel has an SNR");
+    require(feed(1e-4f,2)==-999,"SNR displayed before the RF gate opens");
+    require(std::abs(feed(1e-4f,1)-50)<.01,"First reception SNR");
+    require(feed(noise,10)==-999,"SNR persists after the RF gate closes");
+    require(feed(2*noise,10)==-999,"Changing idle noise has an SNR");
+    require(std::abs(feed(1e-7f,3)-20)<.1,"New reception carries over old signal power");
+}
 int main() {
+    check_channel_snr();
     dmr::Analyzer analyzer;
     dmr::Output out;
     constexpr int frames=240;

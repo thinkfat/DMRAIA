@@ -138,7 +138,7 @@ Related readings share a row, with the column order given in the row
 label. The spectrum readings appear below the channel spectrum. A dash
 marks a measurement that is unavailable for the current input or signal.
 **Elapsed time** starts over each time the sync status changes to
-**Sync locked · measuring**.
+**Sync locked · measuring** and holds its last value when measurement stops.
 
 By default, power measurements are relative to the digital IQ scale. **dBFS** expresses
 power relative to full scale, **dBFS/Hz** expresses power spectral density
@@ -172,13 +172,15 @@ a separate synchronized wideband file.
 | **ACP near noise floor** | The analyzer flags ACP when the weaker adjacent band is below four times the estimated noise power in a 12.5 kHz band, about 6 dB above the floor. Treat that adjacent-channel reading as noise-limited. |
 
 **Channel SNR** in dB is a separate estimate from the narrowband timing
-path. The analyzer smooths blocks of channel IQ power above the trigger as
-signal plus noise. It estimates noise from blocks below the gate-off
-threshold, 3 dB below the trigger. It subtracts the noise estimate from the
-signal-plus-noise estimate and divides by the noise estimate. SNR appears
-once both estimates are available and the signal-plus-noise estimate exceeds
-the noise estimate. Long transmissions with few pauses can leave the noise
-estimate stale.
+path. While the RF gate is open, it averages power above the trigger as
+signal plus noise. While the gate is closed, it averages power below the
+gate-off threshold, 3 dB below the trigger, as noise. SNR is the ratio of
+the estimated signal power after noise subtraction to the estimated noise.
+Each gate opening starts a fresh signal average. The GUI updates SNR when
+the sync status is **Sync locked · measuring** and a valid estimate is
+available. At other times it holds the last valid estimate.
+It shows a dash until the first valid estimate for the current reception
+segment. Long transmissions with few pauses can leave the noise estimate stale.
 
 #### Waterfall
 

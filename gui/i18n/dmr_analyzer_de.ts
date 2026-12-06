@@ -263,6 +263,10 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Kanal-SNR</translation>
         </message>
         <message>
+            <source>Estimated from the current signal and the noise measured during pauses. The display updates while the sync status is “Sync locked · measuring” and holds the last estimate otherwise.</source>
+            <translation>Geschätzt aus dem aktuellen Signal und dem in Empfangspausen gemessenen Rauschen. Die Anzeige wird beim Sync-Status „Synchronisiert · Messung läuft“ aktualisiert und hält sonst den letzten Schätzwert.</translation>
+        </message>
+        <message>
             <source>Modulation</source>
             <translation>Modulation</translation>
         </message>
