@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.0.3 · 2026-12-06
+
+### Added
+
+- Record RTL-SDR IQ from the GUI with **Start capture** and **Stop capture**.
+  The analyzer writes a timestamped CU8 file and a metadata sidecar in the
+  current directory. The capture can be opened directly for replay.
+- The measurements table shows all four 4FSK tone deviations and the
+  difference between the centers of the inner and outer tone pairs.
+- Configure the FFT size and window for the spectrum and waterfall in
+  `receiver.ini`. The README explains when to use each window.
+
+### Changed
+
+- The spectrum FFT uses AVX on supported x86 systems, with a scalar
+  fallback.
+- Measurements and replay information use compact tables. Talker Alias
+  appears beside the source radio ID, and the 4FSK eye is always shown.
+- Plot labels have more space around them. AppImage filenames include the
+  release version.
+- The repository includes the IQ and expected results used by the
+  standalone regression tests.
+
+### Fixed
+
+- Elapsed time resets when sync measurement begins and holds when it
+  stops. Channel SNR updates only while the sync status is measuring and
+  holds the last valid value during pauses.
+
 ## v0.0.2 · 2026-12-04
 
 ### Added
