@@ -648,6 +648,7 @@ public:
         source->setObjectName("source");select_receiver->setObjectName("selectReceiver");
         gain->setObjectName("rfGain");ifgain->setObjectName("ifGain");
         path->setObjectName("inputFile");run->setObjectName("start");slot->setObjectName("timeslot");
+        run->setAutoDefault(true);
         captureButton->setObjectName("captureIq");
         state->setObjectName("receptionState");
         gate->setObjectName("triggerThreshold");
@@ -757,5 +758,6 @@ public:
         restoreGeometry(settings.value("gui/window_geometry").toByteArray());
         controls();display();
         if(!file.isEmpty()){source->setCurrentIndex(1);fileSelected(file);start();}
+        else run->setFocus(Qt::OtherFocusReason);
     }
 };

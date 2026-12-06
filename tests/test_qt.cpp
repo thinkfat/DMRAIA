@@ -1,5 +1,6 @@
 #include "../gui/window.hpp"
 #include <QElapsedTimer>
+#include <QKeyEvent>
 #include <QPixmap>
 #include <QScrollBar>
 #include <QThread>
@@ -174,9 +175,14 @@ int main(int argc,char** argv) {
             Window restored(QString{});
             restored.show();
             app.processEvents();
-            return restored.size()==savedSize &&
-                   restored.findChild<QComboBox*>("timeslot")->currentIndex()==1 &&
-                   restored.findChild<QLineEdit*>("inputFile")->text()==QString::fromLocal8Bit(argv[1]) ? 0 : 1;
+            auto* start=restored.findChild<QPushButton*>("start");
+            if(restored.size()!=savedSize ||
+               restored.findChild<QComboBox*>("timeslot")->currentIndex()!=1 ||
+               restored.findChild<QLineEdit*>("inputFile")->text()!=QString::fromLocal8Bit(argv[1]) ||
+               !start || !start->hasFocus())return 1;
+            QKeyEvent enter(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+            QApplication::sendEvent(QApplication::focusWidget(),&enter);
+            return start->text()=="Stop" ? 0 : 1;
         }
     }
     std::fprintf(stderr,"Qt replay: %s\n",qPrintable(state->text()));
