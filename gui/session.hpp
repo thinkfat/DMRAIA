@@ -86,6 +86,7 @@ enum class CapturePhase {
 };
 struct CaptureStatus {
     CapturePhase phase;
+    IqCaptureFormat format;
     std::string file;
     std::string error;
     bool busy() const
@@ -117,7 +118,7 @@ public:
     std::shared_ptr<const DisplayFrame> snapshot();
     std::shared_ptr<const RtlGains> tuner_gains();
     std::string state();
-    bool start_capture(std::string file);
+    bool start_capture(std::string file, IqCaptureFormat format);
     void stop_capture();
     CaptureStatus capture_status();
     bool running() const
@@ -137,6 +138,7 @@ private:
     void run(const InputProfile&);
     bool receive(const InputProfile&, RtlInput*, std::ifstream&);
     void open_capture(const RtlSettings&, int bandwidth, const RtlGainLevels&);
+    void write_capture(IqCaptureFormat, const void* data, std::size_t bytes);
     void finish_capture();
     void fail_capture(const std::exception&);
     std::thread worker;
@@ -149,6 +151,7 @@ private:
     std::shared_ptr<const RtlGains> gains;
     std::string message = "Ready";
     std::atomic<CapturePhase> capture_phase{CapturePhase::idle};
+    IqCaptureFormat capture_format = IqCaptureFormat::raw;
     std::string capture_path;
     std::string capture_error;
     std::unique_ptr<IqCapture> capture; // Receiver thread only.

@@ -125,17 +125,27 @@ The timeslot selector and the Start and Capture buttons remain in the main windo
 Use **View → Center eye diagram and histogram** to change the plot reference
 and **Reception → Track decision levels** to toggle decision-level tracking.
 
-The file picker uses the capture's `.txt` sidecar, when present, for raw format and channel bandwidth. Raw replay uses the recorded rate and tuner offset when available and falls back to the receiver configuration. Real-time replay retains the final display at the end of the file.
+The file picker uses the capture's `.txt` sidecar, when present, to select
+the IQ format and profile. Raw replay uses the recorded rate and tuner
+offset when available and falls back to the receiver configuration.
+Real-time replay retains the final display at the end of the file.
 The **Replay information** table shows playback and sync status, the sync
 pattern, and the call details for both timeslots.
 
-During RTL-SDR reception, **Start capture** records the raw input in the
-current working directory as `dmr-iq-YYYYMMDD-HHMMSS-mmm.cu8`. The app
-starts each capture with a fresh USB buffer and locks the frequency,
-bandwidth and gains until you stop recording. Use **Stop capture** to
-save the file while reception continues. Stopping reception also saves
-the capture. Open the `.cu8` file in the GUI to replay it and keep its
-`.cu8.txt` sidecar alongside it.
+For RTL-SDR reception, choose **Raw IQ** or **Channel IQ** under
+**Reception → Capture format**, then press **Start capture**. Both modes save a
+timestamped file in the current working directory with a `.txt` sidecar.
+**Raw IQ** saves the RTL-SDR's unsigned byte I/Q at the configured sample
+rate as `dmr-iq-YYYYMMDD-HHMMSS-mmm.cu8`. **Channel IQ** saves the
+centered, channel-filtered I/Q at 64 kS/s as
+`dmr-iq-YYYYMMDD-HHMMSS-mmm.cf32`. A channel capture contains the selected
+channel and supports the channel-filtered spectrum during replay.
+
+The app starts each capture with a fresh USB buffer and locks the
+frequency, bandwidth, and gains until you stop recording. **Stop capture**
+saves the file while reception continues. Stopping reception also saves
+the capture. Open either file in the GUI with its sidecar alongside it to
+select the corresponding replay source automatically.
 
 Audio, timeslot selection, trigger threshold, centering and decision-level tracking can be changed during reception. Live reception also supports changing the channel, RF gain and E4000 IF gain. The frequency control steps in 250 Hz increments. Retuning keeps the device open and starts a new reception segment with fresh synchronization and cleared slot histories. RX bandwidth changes apply at a block boundary for live and raw IQ sources. Arrow controls apply immediately and typed values apply on confirmation. Source and device selection are locked during analysis.
 
@@ -417,7 +427,7 @@ offset-only configuration.
 When gain matching is configured, changing a live gain restarts USB
 sampling and starts a fresh spectrum and waterfall. This keeps samples
 from different gain settings out of the same power measurement. Returning
-to the reference gains restores the calibrated units. For raw replay,
+to the reference gains restores the calibrated units. For IQ replay,
 matching uses the `rf_gain_db` and `if_gain_db` fields in the recording's
 `.txt` sidecar, which new CLI captures record. A recording without the
 required metadata uses digital units.

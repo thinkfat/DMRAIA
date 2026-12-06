@@ -1,4 +1,5 @@
 #pragma once
+#include "raw_frontend.hpp"
 #include "rtl_input.hpp"
 
 #include <cstddef>
@@ -9,6 +10,11 @@
 #include <stdexcept>
 
 namespace dmr {
+enum class IqCaptureFormat {
+    raw,
+    channel
+};
+
 struct OutputFile {
     std::filesystem::path path;
     std::FILE* stream;
@@ -52,21 +58,34 @@ struct OutputFile {
 class IqCapture {
     OutputFile samples;
     OutputFile sidecar;
+    const IqCaptureFormat capture_format;
     bool written = false;
 
 public:
-    explicit IqCapture(const std::filesystem::path& path)
+    explicit IqCapture(const std::filesystem::path& path,
+                       IqCaptureFormat format = IqCaptureFormat::raw)
         : samples(path),
-          sidecar(path.string() + ".txt")
+          sidecar(path.string() + ".txt"),
+          capture_format(format)
     {
+    }
+    IqCaptureFormat format() const
+    {
+        return capture_format;
     }
     void
     describe(const RtlSettings& rtl, int bandwidth, const RtlGainLevels& gain)
     {
         std::ostringstream info;
         info.imbue(std::locale::classic());
-        info << "format=cu8\nsample_rate=" << rtl.rate
-             << "\nchannel_hz=" << rtl.channel
+        if (capture_format == IqCaptureFormat::channel) {
+            info << "format=cf32\ninput_profile=channel\nsample_rate="
+                 << RawFrontend::output_rate
+                 << "\nsource_sample_rate=" << rtl.rate;
+        } else {
+            info << "format=cu8\nsample_rate=" << rtl.rate;
+        }
+        info << "\nchannel_hz=" << rtl.channel
              << "\ntuner_hz=" << int64_t(rtl.channel) + rtl.offset
              << "\nfrequency_correction_ppm=" << rtl.ppm
              << "\ntuner_offset_hz=" << rtl.offset
@@ -75,9 +94,11 @@ public:
         if (gain.if_db) {
             info << "if_gain_db=" << *gain.if_db << '\n';
         }
-        info << "replay_options=--raw-format cu8 --raw-rate " << rtl.rate
-             << " --tuner-offset " << rtl.offset << " --channel-bw "
-             << bandwidth << '\n';
+        if (capture_format == IqCaptureFormat::raw) {
+            info << "replay_options=--raw-format cu8 --raw-rate " << rtl.rate
+                 << " --tuner-offset " << rtl.offset << " --channel-bw "
+                 << bandwidth << '\n';
+        }
         const auto text = info.str();
         sidecar.write(text.data(), text.size());
         sidecar.close();

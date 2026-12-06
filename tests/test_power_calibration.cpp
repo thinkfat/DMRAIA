@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <vector>
 
 namespace {
 bool test_configuration(Window& window, QSettings& settings)
@@ -124,6 +125,7 @@ bool test_capture(Window& window)
 {
     auto* run = window.findChild<QPushButton*>("start");
     auto* capture = window.findChild<QPushButton*>("captureIq");
+    auto* format = window.findChild<QMenu*>("captureFormat");
     auto* gain = window.findChild<QComboBox*>("rfGain");
     auto wait = [](auto ready) {
         QElapsedTimer timer;
@@ -137,12 +139,17 @@ bool test_capture(Window& window)
         }
         return false;
     };
-    if (!run || !capture || !gain || capture->isEnabled()) {
+    if (!run || !capture || !format || !gain || capture->isEnabled()) {
+        return false;
+    }
+    const auto formats = format->actions();
+    if (formats.size() != 2 || formats[0]->text() != "Raw IQ" ||
+        !formats[0]->isChecked() || formats[1]->text() != "Channel IQ") {
         return false;
     }
     const QDir output = QDir::current();
-    auto recordings = [&] {
-        return output.entryList({"dmr-iq-*.cu8"}, QDir::Files);
+    auto recordings = [&](const QString& extension) {
+        return output.entryList({"dmr-iq-*." + extension}, QDir::Files);
     };
     run->click();
     if (!wait([&] {
@@ -151,11 +158,12 @@ bool test_capture(Window& window)
         return false;
     }
     capture->click();
-    if (gain->isEnabled() || capture->text() != "Stop capture") {
+    if (gain->isEnabled() || format->menuAction()->isEnabled() ||
+        capture->text() != "Stop capture") {
         return false;
     }
     if (!wait([&] {
-            const auto files = recordings();
+            const auto files = recordings("cu8");
             return files.size() == 1 &&
                    QFileInfo(output.filePath(files.front())).size() > 8192;
         })) {
@@ -168,7 +176,7 @@ bool test_capture(Window& window)
         run->text() != "Stop") {
         return false;
     }
-    const auto first = output.filePath(recordings().front());
+    const auto first = output.filePath(recordings("cu8").front());
     QFile data(first);
     QFile sidecar(first + ".txt");
     if (!data.open(QIODevice::ReadOnly) || data.size() % 2 ||
@@ -186,26 +194,71 @@ bool test_capture(Window& window)
         return false;
     }
 
+    if (!format->menuAction()->isEnabled()) {
+        return false;
+    }
+    formats[1]->trigger();
+    if (!formats[1]->isChecked() || formats[0]->isChecked()) {
+        return false;
+    }
     capture->click();
+    if (format->menuAction()->isEnabled() ||
+        capture->text() != "Stop capture") {
+        return false;
+    }
     if (!wait([&] {
-            const auto files = recordings();
-            return files.size() == 2 &&
-                   QFileInfo(output.filePath(files.back())).size() > 8192;
+            const auto files = recordings("cf32");
+            return files.size() == 1 &&
+                   QFileInfo(output.filePath(files.front())).size() > 8192;
         })) {
         return false;
     }
     run->click();
     if (capture->isEnabled() || capture->text() != "Start capture" ||
-        recordings().size() != 2) {
+        recordings("cu8").size() != 1 || recordings("cf32").size() != 1) {
         return false;
     }
 
-    Window replay(first);
-    auto* source = replay.findChild<QComboBox*>("source");
-    auto* state = replay.findChild<QLabel*>("receptionState");
-    return source && source->currentIndex() == 2 && state && wait([&] {
-               return state->text() == "End of file";
-           });
+    const auto channel_file = output.filePath(recordings("cf32").front());
+    QFile channel_data(channel_file);
+    QFile channel_sidecar(channel_file + ".txt");
+    if (!channel_data.open(QIODevice::ReadOnly) ||
+        channel_data.size() % (2 * sizeof(float)) ||
+        !channel_sidecar.open(QIODevice::ReadOnly) || !data.seek(0)) {
+        return false;
+    }
+    const auto channel_info = channel_sidecar.readAll();
+    if (!channel_info.contains("format=cf32\ninput_profile=channel\n") ||
+        !channel_info.contains("sample_rate=64000\n") ||
+        !channel_info.contains("source_sample_rate=300000\n")) {
+        return false;
+    }
+
+    // Both captures restart the deterministic USB fixture at the same sample.
+    const auto raw = data.read(8192);
+    std::vector<float> input;
+    for (unsigned char sample : raw) {
+        input.push_back((sample - 127.5f) / 128.f);
+    }
+    dmr::RawFrontend frontend(300000, 96000);
+    std::vector<float> expected;
+    frontend.process(input.data(), input.size() / 2, expected);
+    const auto size = qsizetype(expected.size() * sizeof(float));
+    if (channel_data.read(size) !=
+        QByteArray(reinterpret_cast<const char*>(expected.data()), size)) {
+        return false;
+    }
+
+    auto replays = [&](const QString& filename, int source_index) {
+        Window replay(filename);
+        auto* source = replay.findChild<QComboBox*>("source");
+        auto* state = replay.findChild<QLabel*>("receptionState");
+        return source && source->currentIndex() == source_index && state &&
+               wait([&] {
+                   return state->text() == "End of file";
+               });
+    };
+    return replays(first, 2) && replays(channel_file, 1);
 }
 
 bool run_dialogs(Window& window, bool cancel)

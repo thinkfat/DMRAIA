@@ -200,7 +200,7 @@ std::string Session::state()
     std::lock_guard<std::mutex> l(mx);
     return message;
 }
-bool Session::start_capture(std::string file)
+bool Session::start_capture(std::string file, IqCaptureFormat format)
 {
     std::lock_guard<std::mutex> l(mx);
     const auto phase = capture_phase.load();
@@ -210,6 +210,7 @@ bool Session::start_capture(std::string file)
         return false;
     }
     capture_path = std::move(file);
+    capture_format = format;
     capture_error.clear();
     capture_phase = CapturePhase::starting;
     return true;
@@ -225,7 +226,7 @@ void Session::stop_capture()
 CaptureStatus Session::capture_status()
 {
     std::lock_guard<std::mutex> l(mx);
-    return {capture_phase.load(), capture_path, capture_error};
+    return {capture_phase.load(), capture_format, capture_path, capture_error};
 }
 void Session::open_capture(const RtlSettings& rtl,
                            int bandwidth,
@@ -236,12 +237,26 @@ void Session::open_capture(const RtlSettings& rtl,
         return;
     }
     try {
-        capture = std::make_unique<IqCapture>(request.file);
+        capture = std::make_unique<IqCapture>(request.file, request.format);
         capture->describe(rtl, bandwidth, gain);
         std::lock_guard<std::mutex> l(mx);
         if (capture_phase == CapturePhase::starting) {
             capture_phase = CapturePhase::recording;
         }
+    } catch (const std::exception& e) {
+        fail_capture(e);
+    }
+}
+void Session::write_capture(IqCaptureFormat format,
+                            const void* data,
+                            std::size_t bytes)
+{
+    if (!capture || capture->format() != format ||
+        capture_phase != CapturePhase::recording) {
+        return;
+    }
+    try {
+        capture->write(data, bytes);
     } catch (const std::exception& e) {
         fail_capture(e);
     }
@@ -656,13 +671,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             if (!count) {
                 continue;
             }
-            if (capture && capture_phase == CapturePhase::recording) {
-                try {
-                    capture->write(bytes.data(), count * 2);
-                } catch (const std::exception& e) {
-                    fail_capture(e);
-                }
-            }
+            write_capture(IqCaptureFormat::raw, bytes.data(), count * 2);
         } else {
             int stride = p.cu8 ? 2 : 8;
             file.read(p.cu8 ? reinterpret_cast<char*>(bytes.data())
@@ -687,6 +696,11 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             rf->process(iq.data(), count, input.channel, &input.wide);
         } else {
             input.channel.assign(iq.begin(), iq.begin() + 2 * count);
+        }
+        if (rtl) {
+            write_capture(IqCaptureFormat::channel,
+                          input.channel.data(),
+                          input.channel.size() * sizeof(float));
         }
         channel.push(std::move(input));
         reset_spectrum = false;

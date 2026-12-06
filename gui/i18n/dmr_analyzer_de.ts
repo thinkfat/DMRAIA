@@ -709,6 +709,18 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Triggerschwelle (dBFS)</translation>
         </message>
         <message>
+            <source>Raw IQ</source>
+            <translation>Roh-IQ</translation>
+        </message>
+        <message>
+            <source>Channel IQ</source>
+            <translation>Kanal-IQ</translation>
+        </message>
+        <message>
+            <source>Capture format</source>
+            <translation>Aufnahmeformat</translation>
+        </message>
+        <message>
             <source>Auto</source>
             <translation>Auto</translation>
         </message>

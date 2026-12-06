@@ -55,6 +55,8 @@ class Window : public QWidget {
     QAction* receiver_action = nullptr;
     QAction* run_action = nullptr;
     QAction* capture_action = nullptr;
+    QMenu* capture_formats = nullptr;
+    dmr::IqCaptureFormat capture_format = dmr::IqCaptureFormat::raw;
     QAction* calibrate_action = nullptr;
     QActionGroup* audio_choices = nullptr;
     QSettings settings{ReceiverConfig::config_path(), QSettings::IniFormat};
@@ -397,6 +399,7 @@ class Window : public QWidget {
         browse->setEnabled(!live() && !running);
         path->setEnabled(!live() && !running);
         bw->setEnabled(raw && !capture.busy());
+        capture_formats->menuAction()->setEnabled(live() && !capture.busy());
         capture_button->setText(capture.busy() ? tr("Stop capture")
                                                : tr("Start capture"));
         capture_button->setEnabled(live() && running && session.tuner_gains() &&
@@ -444,6 +447,10 @@ class Window : public QWidget {
             source->setCurrentIndex(1);
         }
         auto meta = metadata(file);
+        if (meta["input_profile"] == "channel" && meta["format"] == "cf32") {
+            source->setCurrentIndex(1);
+            return;
+        }
         if (meta["format"] == "cu8" || meta["format"] == "cf32") {
             source->setCurrentIndex(meta["format"] == "cu8" ? 2 : 3);
             if (meta.contains("channel_bw_hz")) {
@@ -470,6 +477,13 @@ class Window : public QWidget {
         p.cu8 = live() || source->currentIndex() == 2;
         p.file = path->text().toStdString();
         p.rate = 64000;
+        const auto meta =
+            p.live ? QMap<QByteArray, QByteArray>{} : metadata(path->text());
+        if (!p.live) {
+            p.recorded_gain = {
+                display_config::gain(meta.value("rf_gain_db"), 10),
+                display_config::gain(meta.value("if_gain_db"))};
+        }
         if (source->currentIndex() != 1) {
             try {
                 const auto cfg = ReceiverConfig::load();
@@ -482,16 +496,12 @@ class Window : public QWidget {
                     p.rtl = rtl_settings(cfg);
                     p.power_offsets = automatic_power_offsets();
                 } else {
-                    auto meta = metadata(path->text());
-                    p.recorded_gain = {
-                        display_config::gain(meta.value("rf_gain_db"), 10),
-                        display_config::gain(meta.value("if_gain_db"))};
                     if (meta.contains("sample_rate")) {
-                        p.rate = meta["sample_rate"].toInt();
+                        p.rate = meta.value("sample_rate").toInt();
                     }
                     if (meta.contains("tuner_offset_hz")) {
                         bool ok = false;
-                        p.rtl.offset = meta["tuner_offset_hz"].toInt(&ok);
+                        p.rtl.offset = meta.value("tuner_offset_hz").toInt(&ok);
                         if (!ok) {
                             throw std::runtime_error(
                                 tr("Invalid tuner offset in the recording metadata file")
@@ -535,9 +545,13 @@ class Window : public QWidget {
         } else {
             const auto stamp =
                 QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
+            const auto extension =
+                capture_format == dmr::IqCaptureFormat::channel ? ".cf32"
+                                                                : ".cu8";
             session.start_capture(QDir::current()
-                                      .filePath("dmr-iq-" + stamp + ".cu8")
-                                      .toStdString());
+                                      .filePath("dmr-iq-" + stamp + extension)
+                                      .toStdString(),
+                                  capture_format);
         }
         controls();
     }
@@ -618,6 +632,27 @@ class Window : public QWidget {
             reception->addAction(tr("Start"), this, &Window::toggle_reception);
         capture_action = reception->addAction(
             tr("Start capture"), this, &Window::toggle_capture);
+        capture_formats = reception->addMenu(tr("Capture format"));
+        capture_formats->setObjectName("captureFormat");
+        if (settings.value("gui/capture_format").toInt() ==
+            int(dmr::IqCaptureFormat::channel)) {
+            capture_format = dmr::IqCaptureFormat::channel;
+        }
+        auto* format_choices = new QActionGroup(capture_formats);
+        format_choices->setExclusive(true);
+        auto add_format = [&](const QString& name,
+                              dmr::IqCaptureFormat format) {
+            auto* action = capture_formats->addAction(name);
+            action->setCheckable(true);
+            format_choices->addAction(action);
+            action->setChecked(capture_format == format);
+            connect(action, &QAction::triggered, this, [this, format] {
+                capture_format = format;
+                settings.setValue("gui/capture_format", int(format));
+            });
+        };
+        add_format(tr("Raw IQ"), dmr::IqCaptureFormat::raw);
+        add_format(tr("Channel IQ"), dmr::IqCaptureFormat::channel);
         reception->addSeparator();
         receiver_action =
             reception->addAction(tr("Select RTL-SDR receiver…"), this, [this] {
