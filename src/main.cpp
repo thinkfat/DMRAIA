@@ -122,7 +122,7 @@ void wav_header(OutputFile& file,uint32_t bytes) {
 void export_spectrum(const dmr::Spectrum& spec,bool wide,OutputFile& curve,OutputFile& image,OutputFile& meta) {
     string columns="frequency_hz,psd_dbfs_hz\n";
     curve.write(columns.data(),columns.size());
-    for (int i=0;spec.last_spectrum_end && i<spec.bins;++i) {
+    for (int i=0;spec.last_spectrum_end && i<spec.bin_count();++i) {
         double f=spec.frequency(i);
         if (std::abs(f)<=12500 && fprintf(curve.stream,"%.9g,%.9g\n",f,spec.dbfs_hz[i])<0)
             throw runtime_error("PSD write failed");

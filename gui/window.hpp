@@ -66,11 +66,22 @@ class Window : public QWidget {
         if((rf.isValid() && !reference.rf_tenths) || (iff.isValid() && !reference.if_db)) return {};
         return {offset,reference};
     }
+    dmr::SpectrumConfig spectrumSettings() const {
+        dmr::SpectrumConfig config;
+        const int bins=settings.value("display/spectrum_bins",config.bins).toInt();
+        if(dmr::SpectrumConfig::valid_bins(bins)) config.bins=bins;
+        const auto window=settings.value("display/spectrum_window").toString().trimmed().toLower();
+        if(window=="rectangular") config.window=dmr::FftWindow::rectangular;
+        else if(window=="hamming") config.window=dmr::FftWindow::hamming;
+        else if(window=="blackman") config.window=dmr::FftWindow::blackman;
+        else if(window=="blackman-harris") config.window=dmr::FftWindow::blackman_harris;
+        return config;
+    }
     const dmr::PlotScale scale{displaySetting("noise_floor_dbfs_hz",-110,-300,-51),
                                displaySetting("deviation_half_range_hz",4000,1,100000),
                                displaySetting("histogram_max_count",50,1,1000000),
                                std::size_t(displaySetting("eye_trace_count",dmr::Modulation::default_eye_traces,1,2000)),
-                               powerCalibration()};
+                               powerCalibration(),spectrumSettings()};
     Plots* plots=new Plots(scale);
     QComboBox *source=new QComboBox,*slot=new QComboBox;
     QLineEdit* path=new QLineEdit;

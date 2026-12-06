@@ -40,6 +40,8 @@ int main(int argc,char** argv) {
     settings.setValue("sdr/tuner_offset_hz",100000);
     // The reference recording has a noise floor above the live default trigger.
     settings.setValue("gui/threshold_dbfs",-42);
+    settings.setValue("display/spectrum_bins",8192);
+    settings.setValue("display/spectrum_window","blackman");
     settings.sync();
     auto edited=ReceiverConfig::load();
     if(edited.rate!=1024000 || edited.offset!=100000 || edited.ppm!=-17)return 1;

@@ -22,11 +22,11 @@ struct Tone {
 };
 std::optional<Tone> measure_tone(const Spectrum& spec,int tuner_offset) {
     if(!spec.last_spectrum_end || spec.channel_dbfs> -10) return {};
-    constexpr double df=double(Spectrum::rate)/Spectrum::bins;
-    constexpr int mid=Spectrum::bins/2, half_channel=int(6250/df);
+    const double df=double(Spectrum::rate)/spec.bin_count();
+    const int mid=spec.bin_count()/2, half_channel=int(6250/df);
     const auto first=spec.dbfs_hz.begin()+mid-half_channel;
     const auto peak=std::max_element(first,spec.dbfs_hz.begin()+mid+half_channel+1);
-    const double hz=Spectrum::frequency(peak-spec.dbfs_hz.begin());
+    const double hz=spec.frequency(peak-spec.dbfs_hz.begin());
     // At least 95% of the channel power must belong to the carrier.
     if(std::abs(hz)>2000 || std::abs(hz-tuner_offset)<100) return {};
     double carrier=0;

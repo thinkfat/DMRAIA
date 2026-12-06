@@ -357,14 +357,14 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
 
     ChannelFrontend frontend;
     ChannelBlock block;
-    Spectrum spec(raw,-75,p.scale.noise_floor,true);
+    Spectrum spec(raw,-75,p.scale.noise_floor,true,p.scale.spectrum);
     IQResampler rc,rw;
     std::vector<IQ> c48,w48;
     uint64_t samples=0,published=0;
     DspStage<IqBlock> channel("dmr-channel",[&](IqBlock in){
         const size_t count=in.channel.size()/2;
         if(in.reset_spectrum){
-            spec=Spectrum(raw,-75,p.scale.noise_floor,true);
+            spec=Spectrum(raw,-75,p.scale.noise_floor,true,p.scale.spectrum);
             rc=IQResampler{};
             rw=IQResampler{};
         }

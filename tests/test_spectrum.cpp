@@ -1,9 +1,35 @@
 #include "spectrum.hpp"
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 #define check(value) do { if (!(value)) throw std::runtime_error(#value); } while(false)
+static void check_fft_options() {
+    using dmr::FftWindow;
+    constexpr std::array windows={FftWindow::rectangular,FftWindow::hann,FftWindow::hamming,
+                                   FftWindow::blackman,FftWindow::blackman_harris};
+    constexpr double side_bins[]={-160,-6,-7.4,-4.5,-3.3};
+    for(int bins:{512,8192,16384}){
+        std::vector<dmr::IQ> signal(2*bins),gate(signal.size(),{1,0});
+        for(size_t i=0;i<signal.size();++i)
+            signal[i]=std::polar(.5f,float((i%32)*2*std::acos(-1.)/32));
+        for(size_t i=0;i<windows.size();++i){
+            dmr::Spectrum spec(false,-75,-110,true,{bins,windows[i]});
+            spec.process(signal.data(),gate.data(),signal.size());
+            check(spec.bin_count()==bins && spec.frames==3 && spec.rows==2);
+            check(spec.dbfs_hz.size()==size_t(bins) && spec.last_spectrum_end==size_t(3*bins/2));
+            const auto peak=std::max_element(spec.dbfs_hz.begin(),spec.dbfs_hz.end());
+            check(spec.frequency(peak-spec.dbfs_hz.begin())==1500);
+            const double neighbor=peak[1]-peak[0];
+            check(i==0 ? neighbor< -130 : std::abs(neighbor-side_bins[i])<.1);
+            check(std::abs(spec.channel_dbfs-20*std::log10(.5))<.001);
+            const auto row=spec.power_by_age(0);
+            check(std::all_of(row->begin(),row->end(),[](float power){return std::isfinite(power);}));
+        }
+    }
+}
 int main() {
+    check_fft_options();
     std::vector<dmr::IQ> signal(16384),gate(signal.size());
     for (size_t i=0;i<signal.size();++i) {
         auto tone=[i](double f){return std::polar(1.f,float(std::remainder(i*f/48000.,1.)*2*std::acos(-1.)));};

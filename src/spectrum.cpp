@@ -4,6 +4,10 @@
 #include <cmath>
 #include <numeric>
 #include <stdexcept>
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(__i386__))
+#include <immintrin.h>
+#define DMR_SPECTRUM_AVX 1
+#endif
 
 namespace dmr {
 void IQResampler::process(const float* pairs,size_t count,std::vector<IQ>& out) {
@@ -21,24 +25,102 @@ void IQResampler::process(const float* pairs,size_t count,std::vector<IQ>& out) 
 }
 static double db(double p) {return 10*std::log10(std::max(1e-30,p));}
 void Spectrum::set_threshold(double value) {threshold=std::pow(10.,value/10);}
-Spectrum::Spectrum(bool wideband,double threshold_db,double waterfall_floor,bool retain):wide(wideband),keep_power(retain),floor_db(waterfall_floor),past(12) {
+namespace {
+int checked_bins(int bins) {
+    if(!SpectrumConfig::valid_bins(bins)) throw std::invalid_argument("Unsupported spectrum FFT size");
+    return bins;
+}
+double window_weight(FftWindow window,double phase) {
+    switch(window){
+    case FftWindow::rectangular: return 1.;
+    case FftWindow::hamming: return .54-.46*std::cos(phase);
+    case FftWindow::blackman: return .42-.5*std::cos(phase)+.08*std::cos(2*phase);
+    case FftWindow::blackman_harris:
+        return .35875-.48829*std::cos(phase)+.14128*std::cos(2*phase)-.01168*std::cos(3*phase);
+    case FftWindow::hann: return .5-.5*std::cos(phase);
+    }
+    throw std::invalid_argument("Unsupported spectrum window");
+}
+
+using Complex=std::complex<double>;
+
+void fft_stage(Complex* data,const Complex* twiddles,int bins,int half) {
+    for(int base=0;base<bins;base+=2*half){
+        auto* low=data+base;
+        auto* high=low+half;
+        for(int k=0;k<half;++k){
+            const auto a=low[k], b=high[k]*twiddles[k];
+            low[k]=a+b;
+            high[k]=a-b;
+        }
+    }
+}
+
+void fft_scalar(Complex* data,const Complex* twiddles,int bins) {
+    for(int half=1;half<bins;half*=2)
+        fft_stage(data,twiddles+half-1,bins,half);
+}
+
+#if defined(DMR_SPECTRUM_AVX)
+__attribute__((target("avx")))
+void fft_avx(Complex* data,const Complex* twiddles,int bins) {
+    fft_stage(data,twiddles,bins,1);
+    for(int half=2;half<bins;half*=2){
+        const auto* weights=reinterpret_cast<const double*>(twiddles+half-1);
+        for(int base=0;base<bins;base+=2*half){
+            auto* low=reinterpret_cast<double*>(data+base);
+            auto* high=low+2*half;
+            for(int k=0;k<2*half;k+=4){
+                const auto a=_mm256_loadu_pd(low+k);
+                const auto b=_mm256_loadu_pd(high+k);
+                const auto w=_mm256_loadu_pd(weights+k);
+                // Each lane pair carries the real and imaginary parts of one bin.
+                const auto real=_mm256_movedup_pd(w);
+                const auto imag=_mm256_permute_pd(w,0xf);
+                const auto crossed=_mm256_mul_pd(_mm256_permute_pd(b,0x5),imag);
+                const auto product=_mm256_addsub_pd(_mm256_mul_pd(b,real),crossed);
+                _mm256_storeu_pd(low+k,_mm256_add_pd(a,product));
+                _mm256_storeu_pd(high+k,_mm256_sub_pd(a,product));
+            }
+        }
+    }
+}
+#endif
+
+void transform(Complex* data,const Complex* twiddles,int bins) {
+#if defined(DMR_SPECTRUM_AVX)
+    static const auto fft=__builtin_cpu_supports("avx") ? fft_avx : fft_scalar;
+    fft(data,twiddles,bins);
+#else
+    fft_scalar(data,twiddles,bins);
+#endif
+}
+}
+Spectrum::Spectrum(bool wideband,double threshold_db,double waterfall_floor,bool retain,SpectrumConfig config)
+    :nfft(checked_bins(config.bins)),dbfs_hz(nfft),wide(wideband),keep_power(retain),floor_db(waterfall_floor),
+     win(nfft),gate_power(nfft),psd(nfft),avg(nfft),roots(nfft-1),reversed(nfft),buf(nfft),fft(nfft),
+     past(12,std::vector<double>(nfft)) {
     set_threshold(threshold_db);
     const double turn=2*std::acos(-1.);
-    for (int i=0;i<bins;++i) {
-        win[i]=.5-.5*std::cos(turn*i/(bins-1));
+    for (int i=0;i<nfft;++i) {
+        win[i]=window_weight(config.window,turn*i/(nfft-1));
         norm+=win[i]*win[i];
-        reversed[i]=(reversed[i/2]>>1)|((i&1)*(bins/2));
-        if (i<bins/2) roots[i]=std::polar(1.,-turn*i/bins);
+        reversed[i]=(reversed[i/2]>>1)|((i&1)*(nfft/2));
     }
+    // Store each stage's roots contiguously for the butterfly loads.
+    const int last_stage=nfft/2-1;
+    for(int k=0;k<nfft/2;++k) roots[last_stage+k]=std::polar(1.,-turn*k/nfft);
+    for(int half=1;half<nfft/2;half*=2)
+        for(int k=0;k<half;++k) roots[half-1+k]=roots[last_stage+k*(nfft/(2*half))];
     for (int j=0;j<=width;++j)
-        edges[j]=int(std::ceil((-12500.+25000.*j/width)*bins/rate))+bins/2;
+        edges[j]=int(std::ceil((-12500.+25000.*j/width)*nfft/rate))+nfft/2;
 }
 void Spectrum::process(const IQ* signal,const IQ* gate,size_t count) {
     for (size_t i=0;i<count;++i) {
-        auto pos=samples%bins;
+        auto pos=samples&(nfft-1);
         buf[pos]=signal[i]; gate_power[pos]=std::norm(gate[i]);
         ++samples;
-        if (samples>=bins && samples%(bins/2)==0) frame();
+        if (samples>=nfft && (samples&(nfft/2-1))==0) frame();
     }
 }
 Spectrum::PowerView Spectrum::power_by_age(size_t age) const {
@@ -51,24 +133,21 @@ const Spectrum::Row& Spectrum::row_by_age(size_t age) const {
 }
 void Spectrum::frame() {
     ++frames;
-    bool on=std::accumulate(gate_power.begin(),gate_power.end(),0.)/bins>=threshold;
+    bool on=std::accumulate(gate_power.begin(),gate_power.end(),0.)/nfft>=threshold;
     if (!on && frames%2==0) return;
-    for (int i=0;i<bins;++i)
-        fft[reversed[i]]=std::complex<double>(buf[(samples+i)%bins])*win[i];
-    for (int span=2;span<=bins;span*=2)
-        for (int base=0;base<bins;base+=span)
-            for (int k=0;k<span/2;++k) {
-                auto a=fft[base+k], b=fft[base+k+span/2]*roots[k*(bins/span)];
-                fft[base+k]=a+b; fft[base+k+span/2]=a-b;
-            }
-    for (int i=0;i<bins;++i) psd[i]=std::norm(fft[(i+bins/2)%bins])/(rate*norm);
+    for (int i=0;i<nfft;++i)
+        fft[reversed[i]]=std::complex<double>(buf[(samples+i)&(nfft-1)])*win[i];
+    transform(fft.data(),roots.data(),nfft);
+    for (int i=0;i<nfft;++i) psd[i]=std::norm(fft[(i+nfft/2)&(nfft-1)])/(rate*norm);
     if (frames%2) {
         size_t index=rows++%history;
         auto& row=waterfall[index];
         auto power=keep_power ? std::make_shared<PowerRow>() : nullptr;
         for (int j=0;j<width;++j) {
-            double sum=std::accumulate(psd.begin()+edges[j],psd.begin()+edges[j+1],0.);
-            double mean=sum/(edges[j+1]-edges[j]);
+            const int start=edges[j];
+            const int end=std::max(start+1,edges[j+1]);
+            double sum=std::accumulate(psd.begin()+start,psd.begin()+end,0.);
+            double mean=sum/(end-start);
             if(power) (*power)[j]=float(mean);
             double level=db(mean);
             row[j]=uint8_t(std::nearbyint(255*std::clamp((level-floor_db)/(-50.-floor_db),0.,1.)));
@@ -79,28 +158,28 @@ void Spectrum::frame() {
     past[active++%past.size()]=psd;
     if (active%2) return;
     size_t n=std::min<uint64_t>(active,past.size());
-    for (int i=0;i<bins;++i) {
+    for (int i=0;i<nfft;++i) {
         double sum=0;
         for (size_t j=0;j<n;++j) sum+=past[j][i];
         avg[i]=sum/n; dbfs_hz[i]=db(avg[i]);
     }
-    constexpr double df=double(rate)/bins;
-    const int lo=bins/2+int(std::ceil(-6250/df)),hi=bins/2+int(std::ceil(6250/df));
+    const double df=double(rate)/nfft;
+    const int lo=nfft/2+int(std::ceil(-6250/df)),hi=nfft/2+int(std::ceil(6250/df));
     channel_dbfs=db(std::accumulate(avg.begin()+lo,avg.begin()+hi,0.)*df);
     last_spectrum_end=samples;
     if (wide) measure();
 }
 void Spectrum::measure() {
     std::vector<double> noise;
-    for (int i=0;i<bins;++i)
+    for (int i=0;i<nfft;++i)
         if (std::abs(frequency(i))>=20500 && std::abs(frequency(i))<=22000) noise.push_back(avg[i]);
     std::sort(noise.begin(),noise.end());
     double floor=(noise[(noise.size()-1)/2]+noise[noise.size()/2])/2;
     double central=0,lower=0,upper=0,outside=0;
     std::vector<double> cumulative;
     double sum=0,first=0;
-    constexpr double df=double(rate)/bins;
-    for (int i=0;i<bins;++i) {
+    const double df=double(rate)/nfft;
+    for (int i=0;i<nfft;++i) {
         double f=frequency(i),power=avg[i]*df,corrected=std::max(0.,avg[i]-floor)*df;
         if (f>=-6250 && f<6250) central+=power;
         if (f>=-18750 && f< -6250) {lower+=power; outside+=corrected;}

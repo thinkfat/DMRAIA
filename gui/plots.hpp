@@ -67,8 +67,9 @@ private:
     double spectrumTop() const {
         if(!frame || !frame->has_spectrum) return -50;
         double peak=scale.noise_floor;
-        for(int i=0;i<dmr::Spectrum::bins;++i){
-            if(std::abs(dmr::Spectrum::frequency(i))<=12500)
+        const int bins=int(frame->spectrum.size());
+        for(int i=0;i<bins;++i){
+            if(std::abs(dmr::Spectrum::frequency(i,bins))<=12500)
                 peak=std::max(peak,double(frame->spectrum[i]));
         }
         return std::clamp(peak+8.,scale.noise_floor+10.,0.);
@@ -160,7 +161,11 @@ protected:
         auto a=axes(p,spectrumPanel,tr("Channel spectrum · %1").arg(densityUnit),
                     tr("Channel offset (kHz)"),freq,spectrumLabels,footer,spectrumLabelWidth);
         p.drawText(QRectF(spectrumPanel.left()+8,spectrumPanel.bottom()-footer,metricsWidth,footer),metricFlags,metrics);
-        auto b=axes(p,waterfallPanel,tr("Waterfall"),tr("Channel offset (kHz)"),freq,{"0 s","10 s","20 s"},footer);
+        const double historySeconds=(dmr::Spectrum::history-1)*scale.spectrum.bins/double(dmr::Spectrum::rate);
+        QStringList ages;
+        for(double seconds:{0.,historySeconds/2,historySeconds})
+            ages<<locale().toString(std::round(seconds*10)/10)+" s";
+        auto b=axes(p,waterfallPanel,tr("Waterfall"),tr("Channel offset (kHz)"),freq,ages,footer);
         static const QImage legend=[]{
             auto colors=dmr::Spectrum::palette();
             QImage bar(256,1,QImage::Format_RGB32);
@@ -221,8 +226,9 @@ protected:
         }
         if(frame->has_spectrum){
             QPainterPath path;bool first=true;
-            for(int i=0;i<dmr::Spectrum::bins;++i){
-                double f=dmr::Spectrum::frequency(i);
+            const int bins=int(frame->spectrum.size());
+            for(int i=0;i<bins;++i){
+                double f=dmr::Spectrum::frequency(i,bins);
                 if(std::abs(f)>12500)continue;
                 QPointF pos(a.x()+a.width()*(f+12500)/25000,a.bottom()-a.height()*(frame->spectrum[i]-floor)/(top-floor));
                 if(first){path.moveTo(pos);first=false;}else path.lineTo(pos);

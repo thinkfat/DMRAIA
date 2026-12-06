@@ -29,6 +29,7 @@ struct PlotScale {
     int histogram_max=50;
     std::size_t eye_traces=Modulation::default_eye_traces;
     PowerCalibration calibration;
+    SpectrumConfig spectrum;
 };
 struct InputProfile {
     PlotScale scale;
@@ -53,7 +54,7 @@ struct DisplayFrame {
     std::vector<uint32_t> eye_pixels,water_pixels;
     std::vector<Spectrum::PowerView> water_power;
     size_t water_rows=0;
-    std::array<float,Spectrum::bins> spectrum{};
+    std::vector<float> spectrum;
     std::optional<BandMetrics> bands;
 };
 enum class CapturePhase { idle, starting, recording, stopping, saved, failed };

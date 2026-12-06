@@ -150,8 +150,8 @@ readings. An absolute reading in dBm requires a calibrated receiver. See
 #### Spectrum and RF power
 
 The **channel spectrum** shows power spectral density (PSD) versus frequency
-offset from the tuned channel over ±12.5 kHz. A 4,096-point FFT at 48 kS/s
-uses a Hann window and 50% overlap, with bins about 11.72 Hz apart. The
+offset from the tuned channel over ±12.5 kHz. The default 4,096-point FFT
+at 48 kS/s uses a Hann window and 50% overlap, with bins about 11.72 Hz apart. The
 display averages up to 12 active windows in linear power and updates every
 second active window. For this gate, a window is active when its mean
 narrowband IQ power meets the trigger threshold. The **channel power** in
@@ -187,8 +187,9 @@ segment. Long transmissions with few pauses can leave the noise estimate stale.
 The **waterfall** shows recent PSD versus frequency and time, including
 reception pauses. Frequency is on the horizontal axis and the newest row is
 at the top. Each of the 512 columns averages its FFT bins in linear power.
-Rows are spaced by 85.33 ms and the display holds about 20 seconds of
-history. The color scale maps PSD to color with labeled 10 dB ticks.
+With the default FFT size, rows are spaced by 85.33 ms and the display
+holds about 20 seconds of history. The time axis follows the configured
+FFT size. The color scale maps PSD to color with labeled 10 dB ticks.
 
 Hover over populated history to measure the mean PSD in a 10 × 10
 screen-pixel area. The measurement clips at the edges, averages in linear
@@ -267,6 +268,8 @@ frequency_correction_ppm=0
 
 [display]
 noise_floor_dbfs_hz=-110
+spectrum_bins=4096
+spectrum_window=hann
 histogram_max_count=50
 deviation_half_range_hz=4000
 eye_trace_count=200
@@ -274,7 +277,35 @@ eye_trace_count=200
 
 The tuner offset keeps receiver DC away from the channel. Frequency correction is a signed integer in ppm and applies to the SDR hardware during live reception. Channel-filtered files always use 64 kS/s.
 
+`spectrum_bins` sets the FFT size shared by the GUI spectrum and waterfall.
+It accepts powers of two from 512 to 16,384. The FFT bin spacing is
+`48000 / spectrum_bins` Hz. Larger FFTs cover a longer interval per
+waterfall row. Missing or invalid FFT settings default to 4096 bins and a
+Hann window. Restart the GUI after editing these settings.
+
 The display noise floor sets the lower limit for both the spectrum and waterfall. It accepts integer values from −300 to −51 dBFS/Hz. The spectrum upper limit tracks the strongest visible bin with 8 dB of headroom, a minimum 10 dB span and a ceiling of 0 dBFS/Hz. The waterfall upper limit is fixed at −50 dBFS/Hz. The histogram maximum is the number of symbols per bin at the top of the plot. The deviation half-range sets the positive and negative axis limits for both the eye and histogram. The eye overlays up to `eye_trace_count` recent valid traces. Values from 1 to 2000 are accepted. Missing or invalid values use the default of 200.
+
+#### FFT window selection
+
+Set `spectrum_window` in the `[display]` section to choose the window for
+the GUI spectrum and waterfall. When a carrier falls between FFT bins, some
+of its energy appears in other bins as spectral leakage. The window shapes
+this energy around the carrier. A narrower main lobe helps separate close
+carriers of similar strength. Lower sidelobes help reveal weak signals
+outside the main lobe of a strong carrier. Bin spacing depends on the FFT
+size, while the ability to resolve signals also depends on the window.
+
+| `spectrum_window` | When to use it |
+| --- | --- |
+| `hann` (default) | General-purpose DMR monitoring. It balances peak width and leakage suppression, with sidelobes that fall off quickly away from strong carriers. |
+| `hamming` | Inspecting weak features just beyond the main lobe of a strong carrier. Its main lobe is about as wide as Hann's and its first sidelobes are lower, but its distant sidelobes fall off more slowly. |
+| `blackman` | Looking for weak emissions or spurs around a strong signal when Hann or Hamming leakage obscures them. Its lower sidelobes come with a wider main lobe. |
+| `blackman-harris` | Looking for very weak spurs or adjacent-channel energy beyond the main lobe of a much stronger signal. It offers the strongest sidelobe suppression and the widest main lobe of the available windows. |
+| `rectangular` | Separating closely spaced carriers of similar strength or inspecting a test tone aligned with an FFT bin. It has the narrowest main lobe and the strongest leakage for carriers between bins. |
+
+Windowing changes how energy is distributed across bins, so peak heights and
+measurements such as OBW99 and ACP can change. Keep the FFT size and window
+fixed when comparing those readings across captures.
 
 #### Power calibration
 
@@ -465,7 +496,7 @@ The spectrum implementation in `src/spectrum.hpp` retains up to 235 waterfall ro
 
 The FM discriminator converts the phase difference between successive IQ samples to frequency in Hz. FM and squared magnitude use the same 3:4 polyphase resampler. The 48 kS/s receive RRC filter has 101 taps and a roll-off of 0.2. Power is delayed by 50 samples to match it. `--rrc-bypass` skips both the RRC filter and the power delay. Timing and the voice decoder receive the common valid segment of the two paths. File input ends without IQ padding.
 
-GUI live reception and replay use the same parallel pipeline. The USB reader runs as `dmr-usb` during live reception. The two symmetric RF filters use separate I/Q buffers and eight partial sums. On GCC/x86-64 Linux, the frontend selects an AVX2 implementation at runtime when supported.
+GUI live reception and replay use the same parallel pipeline. The USB reader runs as `dmr-usb` during live reception. The two symmetric RF filters use separate I/Q buffers and eight partial sums. On GCC/x86-64 Linux, the frontend selects an AVX2 implementation at runtime when supported. On x86 with GCC or Clang, the FFT selects an AVX implementation at runtime when available and uses a scalar implementation on other systems.
 
 | Thread | Work |
 | --- | --- |
