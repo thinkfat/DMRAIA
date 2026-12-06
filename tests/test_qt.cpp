@@ -6,12 +6,32 @@
 #include <QTemporaryDir>
 #include <cstdio>
 
+static bool plotMargins() {
+    Plots plots(dmr::PlotScale{});
+    plots.resize(646,486);
+    const auto image=plots.grab().toImage();
+    const auto pixel=[&](int x,int y){
+        const auto scale=image.devicePixelRatio();
+        return image.pixelColor(int((x+.5)*scale),int((y+.5)*scale));
+    };
+    for(int x:{0,326}){
+        for(int y:{0,246}){
+            const auto background=pixel(x+5,y+5);
+            if(pixel(x+4,y+5)==background || pixel(x+5,y+4)==background ||
+               pixel(x+315,y+5)==background || pixel(x+5,y+235)==background)
+                return false;
+        }
+    }
+    return true;
+}
+
 int main(int argc,char** argv) {
     QTemporaryDir config;
     if(!config.isValid())return 1;
     qputenv("XDG_CONFIG_HOME",config.path().toUtf8());
     QApplication app(argc,argv);
     QLocale::setDefault(QLocale(QLocale::German,QLocale::Germany));
+    if(!plotMargins()) return 1;
     auto initial=ReceiverConfig::load();
     if(initial.rate!=256000 || initial.offset!=96000 || initial.ppm!=0)return 1;
     QSettings settings(config.filePath("dmr-analyzer/receiver.ini"),QSettings::IniFormat);

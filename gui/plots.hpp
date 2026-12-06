@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QLocale>
 #include <QPainterPath>
+#include <QRegion>
 #include <QWidget>
 #include <cmath>
 #include <algorithm>
@@ -15,23 +16,26 @@ class Plots : public QWidget {
     Q_DECLARE_TR_FUNCTIONS(Plots)
     std::shared_ptr<const dmr::DisplayFrame> frame;
     QImage water,eye;
-    const QColor bg{"#101823"},grid{"#344352"},ink{"#dce8f4"},trace{"#45d2da"};
+    const QColor border{"#0c1320"},bg{"#101823"},grid{"#344352"},ink{"#dce8f4"},trace{"#45d2da"};
+    static constexpr int panelMargin=5, xTickHalfWidth=23;
+    static constexpr int xAxisTitleOffset=25, xAxisTitleHeight=19;
+    static constexpr int xAxisTitleBottom=xAxisTitleOffset+xAxisTitleHeight;
     QRectF axes(QPainter& p,QRectF panel,const QString& title,const QString& unit,
                 QStringList xs,QStringList ys,int footer=0,int yLabelWidth=38) {
         p.fillRect(panel,bg);p.setPen(ink);
         p.drawText(panel.adjusted(1,4,-1,-1),Qt::AlignHCenter|Qt::AlignTop,title);
-        auto r=panel.adjusted(yLabelWidth+3,31,-18,-43-footer);
+        auto r=panel.adjusted(yLabelWidth+3,31,-xTickHalfWidth,-43-footer);
         for(int i=0;i<xs.size();++i){
             double x=r.left()+r.width()*i/(xs.size()-1);
             p.setPen(grid);p.drawLine(QPointF(x,r.top()),QPointF(x,r.bottom()));
-            p.setPen(ink);p.drawText(QRectF(x-23,r.bottom()+2,46,18),Qt::AlignCenter,xs[i]);
+            p.setPen(ink);p.drawText(QRectF(x-xTickHalfWidth,r.bottom()+7,2*xTickHalfWidth,18),Qt::AlignCenter,xs[i]);
         }
         for(int i=0;i<ys.size();++i){
             double y=r.top()+r.height()*i/(ys.size()-1);
             p.setPen(grid);p.drawLine(QPointF(r.left(),y),QPointF(r.right(),y));
             p.setPen(ink);p.drawText(QRectF(panel.left(),y-9,yLabelWidth,18),Qt::AlignRight|Qt::AlignVCenter,ys[i]);
         }
-        p.drawText(QRectF(r.left(),r.bottom()+20,r.width(),19),Qt::AlignCenter,unit);
+        p.drawText(QRectF(r.left(),r.bottom()+xAxisTitleOffset,r.width(),xAxisTitleHeight),Qt::AlignCenter,unit);
         return r;
     }
 public:
@@ -91,6 +95,19 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         double w=(width()-6)/2.,h=(height()-6)/2.;
+        QRegion plotContents;
+        auto panel=[&](double x,double y){
+            const QRectF outer(x,y,w,h);
+            p.fillRect(outer,border);
+            const auto inner=outer.adjusted(panelMargin,panelMargin,-panelMargin,-panelMargin);
+            plotContents+=inner.toRect();
+            return inner;
+        };
+        const auto spectrumPanel=panel(0,0);
+        const auto waterfallPanel=panel(w+6,0);
+        const auto eyePanel=panel(0,h+6);
+        const auto histogramPanel=panel(w+6,h+6);
+        p.setClipRegion(plotContents);
         QStringList freq;
         for(double khz:{-12.5,-6.25,0.,6.25,12.5}) freq << locale().toString(khz);
         // Keep the spectrum geometry and palette in digital units. Apply the
@@ -125,10 +142,11 @@ protected:
         const int labelWidth=std::max({p.fontMetrics().horizontalAdvance("−300"),
                                        p.fontMetrics().horizontalAdvance(waterfallLabel(firstTick)),
                                        p.fontMetrics().horizontalAdvance(waterfallLabel(-50))})+6;
-        const double tickSpacing=std::max(1.,(w-41-18)*10/(-50-floor));
+        const double tickSpacing=std::max(1.,(waterfallPanel.width()-41-xTickHalfWidth)*10/(-50-floor));
         const int labelRows=std::min(tickCount,int(std::ceil(labelWidth/tickSpacing)));
+        const int metricsWidth=std::max(1,int(spectrumPanel.width())-16);
         const int footer=std::max(18+(labelRows+1)*labelHeight,
-            p.fontMetrics().boundingRect(QRect(0,0,std::max(1,int(w)-16),1000),metricFlags,metrics).height()+8);
+            p.fontMetrics().boundingRect(QRect(0,0,metricsWidth,1000),metricFlags,metrics).height()+8);
         const auto spectrumLabel=[&](double db){
             const double level=db+offset;
             return std::abs(level)<1000 ? locale().toString(level,'f',1) : locale().toString(level,'g',6);
@@ -139,17 +157,17 @@ protected:
         if(calibration)
             for(const auto& label:spectrumLabels)
                 spectrumLabelWidth=std::max(spectrumLabelWidth,p.fontMetrics().horizontalAdvance(label));
-        auto a=axes(p,{0,0,w,h},tr("Channel spectrum · %1").arg(densityUnit),
+        auto a=axes(p,spectrumPanel,tr("Channel spectrum · %1").arg(densityUnit),
                     tr("Channel offset (kHz)"),freq,spectrumLabels,footer,spectrumLabelWidth);
-        p.drawText(QRectF(8,h-footer,w-16,footer),metricFlags,metrics);
-        auto b=axes(p,{w+6,0,w,h},tr("Waterfall"),tr("Channel offset (kHz)"),freq,{"0 s","10 s","20 s"},footer);
+        p.drawText(QRectF(spectrumPanel.left()+8,spectrumPanel.bottom()-footer,metricsWidth,footer),metricFlags,metrics);
+        auto b=axes(p,waterfallPanel,tr("Waterfall"),tr("Channel offset (kHz)"),freq,{"0 s","10 s","20 s"},footer);
         static const QImage legend=[]{
             auto colors=dmr::Spectrum::palette();
             QImage bar(256,1,QImage::Format_RGB32);
             for(int i=0;i<256;++i)bar.setPixel(i,0,qRgb(colors[i][0],colors[i][1],colors[i][2]));
             return bar;
         }();
-        QRectF bar(b.left(),b.bottom()+44,b.width(),10);
+        QRectF bar(b.left(),b.bottom()+xAxisTitleBottom+2,b.width(),10);
         p.drawImage(bar,legend);
         const auto levelX=[&](double db){
             return bar.left()+bar.width()*std::clamp((db-floor)/(-50-floor),0.,1.);
@@ -160,8 +178,8 @@ protected:
             const double x=levelX(db);
             p.drawLine(QPointF(x,bar.bottom()),QPointF(x,bar.bottom()+4));
             const double y=bar.bottom()+5+(i%labelRows)*labelHeight;
-            const double labelLeft=calibration ? std::clamp(x-labelWidth/2.,w+6,
-                std::max(w+6,width()-double(labelWidth))) : x-labelWidth/2.;
+            const double labelLeft=std::clamp(x-labelWidth/2.,waterfallPanel.left(),
+                std::max(waterfallPanel.left(),waterfallPanel.right()-labelWidth));
             p.drawText(QRectF(labelLeft,y,labelWidth,labelHeight),
                        Qt::AlignCenter,waterfallLabel(db));
         }
@@ -179,19 +197,19 @@ protected:
                           bar.width(),labelHeight),Qt::AlignCenter,readout);
         QStringList timeTicks;
         for(double ms:{0.,.104,.208,.313,.417}) timeTicks << locale().toString(ms);
-        auto c=axes(p,{0,h+6,w,h},tr("4FSK eye diagram · Hz"),tr("Time (ms)"),timeTicks,{QString::number(scale.deviation_hz),"0",QString::number(-scale.deviation_hz)},20);
+        auto c=axes(p,eyePanel,tr("4FSK eye diagram · Hz"),tr("Time (ms)"),timeTicks,{QString::number(scale.deviation_hz),"0",QString::number(-scale.deviation_hz)},20);
         if(cursorPoint && !c.isEmpty() && c.contains(*cursorPoint)){
             const double fraction=(cursorPoint->y()-c.top())/c.height();
             const int hz=int(std::lround((1-2*fraction)*scale.deviation_hz));
-            p.drawText(QRectF(c.left(),c.bottom()+40,c.width(),19),Qt::AlignCenter,
+            p.drawText(QRectF(c.left(),c.bottom()+xAxisTitleBottom,c.width(),19),Qt::AlignCenter,
                        locale().toString(hz)+" Hz");
         }
         unsigned peak=scale.histogram_max;
-        auto d=axes(p,{w+6,h+6,w,h},tr("Decision levels · Count"),tr("Frequency deviation (kHz)"),{locale().toString(-scale.deviation_hz/1000.),"0",locale().toString(scale.deviation_hz/1000.)},{QString::number(peak),"0"},20);
+        auto d=axes(p,histogramPanel,tr("Decision levels · Count"),tr("Frequency deviation (kHz)"),{locale().toString(-scale.deviation_hz/1000.),"0",locale().toString(scale.deviation_hz/1000.)},{QString::number(peak),"0"},20);
         if(cursorPoint && !d.isEmpty() && d.contains(*cursorPoint)){
             const double fraction=(cursorPoint->x()-d.left())/d.width();
             const int hz=int(std::lround((2*fraction-1)*scale.deviation_hz));
-            p.drawText(QRectF(d.left(),d.bottom()+40,d.width(),19),Qt::AlignCenter,
+            p.drawText(QRectF(d.left(),d.bottom()+xAxisTitleBottom,d.width(),19),Qt::AlignCenter,
                        locale().toString(hz)+" Hz");
         }
         if(!frame)return;
