@@ -30,6 +30,7 @@ inline QString sessionMessage(const std::string& message) {
         QT_TRANSLATE_NOOP("Session","Invalid IQ file"),
         QT_TRANSLATE_NOOP("Session","--if-gain-db requires an E4000 tuner"),
         QT_TRANSLATE_NOOP("Session","RTL-SDR index unavailable"),
+        QT_TRANSLATE_NOOP("Session","The selected RTL-SDR receiver changed. Select it again."),
         QT_TRANSLATE_NOOP("Session","Invalid tuner frequency"),
         QT_TRANSLATE_NOOP("Session","Cannot enumerate tuner gains"),
         QT_TRANSLATE_NOOP("Session","Tuner gain list changed"),

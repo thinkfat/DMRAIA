@@ -2,6 +2,121 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de" sourcelanguage="en">
     <context>
+        <name>ConfigDialog</name>
+        <message>
+            <source>Use a manual correction</source>
+            <translation>Manuelle Korrektur verwenden</translation>
+        </message>
+        <message>
+            <source>Enter a sample rate from 225,001 to 300,000 or 900,001 to 3,200,000 S/s.</source>
+            <translation>Gib eine Abtastrate zwischen 225.001 und 300.000 oder zwischen 900.001 und 3.200.000 S/s ein.</translation>
+        </message>
+        <message>
+            <source>The tuner offset magnitude plus 24 kHz must be below half the sample rate.</source>
+            <translation>Der Betrag des Tuner-Offsets plus 24 kHz muss kleiner als die halbe Abtastrate sein.</translation>
+        </message>
+        <message>
+            <source>Could not save the configuration to %1.</source>
+            <translation>Die Konfiguration konnte nicht unter %1 gespeichert werden.</translation>
+        </message>
+        <message>
+            <source>Edit configuration</source>
+            <translation>Konfiguration bearbeiten</translation>
+        </message>
+        <message>
+            <source>Sample rate (S/s)</source>
+            <translation>Abtastrate (S/s)</translation>
+        </message>
+        <message>
+            <source>Tuner offset (Hz)</source>
+            <translation>Tuner-Offset (Hz)</translation>
+        </message>
+        <message>
+            <source>Frequency correction (ppm)</source>
+            <translation>Frequenzkorrektur (ppm)</translation>
+        </message>
+        <message>
+            <source>Receiver</source>
+            <translation>Empfänger</translation>
+        </message>
+        <message>
+            <source>Update interval (ms)</source>
+            <translation>Aktualisierungsintervall (ms)</translation>
+        </message>
+        <message>
+            <source>Waterfall and spectrum floor (dBFS/Hz)</source>
+            <translation>Untergrenze für Wasserfall und Spektrum (dBFS/Hz)</translation>
+        </message>
+        <message>
+            <source>Deviation half range (Hz)</source>
+            <translation>Halber Hubanzeigebereich (Hz)</translation>
+        </message>
+        <message>
+            <source>Histogram maximum count</source>
+            <translation>Maximale Histogrammhäufigkeit</translation>
+        </message>
+        <message>
+            <source>Eye traces</source>
+            <translation>Spuren im Augendiagramm</translation>
+        </message>
+        <message>
+            <source>Rectangular</source>
+            <translation>Rechteck</translation>
+        </message>
+        <message>
+            <source>Hann</source>
+            <translation>Hann</translation>
+        </message>
+        <message>
+            <source>Hamming</source>
+            <translation>Hamming</translation>
+        </message>
+        <message>
+            <source>Blackman</source>
+            <translation>Blackman</translation>
+        </message>
+        <message>
+            <source>Blackman–Harris</source>
+            <translation>Blackman–Harris</translation>
+        </message>
+        <message>
+            <source>FFT bins</source>
+            <translation>FFT-Bins</translation>
+        </message>
+        <message>
+            <source>FFT window</source>
+            <translation>FFT-Fenster</translation>
+        </message>
+        <message>
+            <source>Display</source>
+            <translation>Anzeige</translation>
+        </message>
+        <message>
+            <source>Any gain</source>
+            <translation>Beliebige Verstärkung</translation>
+        </message>
+        <message>
+            <source>Power offset (dB)</source>
+            <translation>Pegelkorrektur (dB)</translation>
+        </message>
+        <message>
+            <source>Reference RF gain (dB)</source>
+            <translation>RF-Referenzverstärkung (dB)</translation>
+        </message>
+        <message>
+            <source>Reference IF gain (dB)</source>
+            <translation>IF-Referenzverstärkung (dB)</translation>
+        </message>
+        <message>
+            <source>Manual calibration</source>
+            <translation>Manuelle Kalibrierung</translation>
+        </message>
+        <message>
+            <source>Receiver changes apply on the next Start. Display and manual calibration changes apply after restarting the application.</source>
+            <translation>Empfängereinstellungen gelten beim nächsten Start des Empfangs. Anzeigeeinstellungen und manuelle Kalibrierung gelten nach einem Neustart der Anwendung.</translation>
+        </message>
+    </context>
+    <context>
         <name>Playback</name>
         <message>
             <source>No audio output</source>
@@ -91,6 +206,29 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
         </message>
     </context>
     <context>
+        <name>ReceiverDialog</name>
+        <message>
+            <source>Device %1</source>
+            <translation>Gerät %1</translation>
+        </message>
+        <message>
+            <source>Serial: %1</source>
+            <translation>Seriennummer: %1</translation>
+        </message>
+        <message>
+            <source>No RTL-SDR receivers found.</source>
+            <translation>Keine RTL-SDR-Empfänger gefunden.</translation>
+        </message>
+        <message>
+            <source>Select RTL-SDR receiver</source>
+            <translation>RTL-SDR-Empfänger auswählen</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation>Aktualisieren</translation>
+        </message>
+    </context>
+    <context>
         <name>Session</name>
         <message>
             <source>Ready</source>
@@ -135,6 +273,10 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
         <message>
             <source>RTL-SDR index unavailable</source>
             <translation>RTL-SDR-Geräteindex nicht verfügbar</translation>
+        </message>
+        <message>
+            <source>The selected RTL-SDR receiver changed. Select it again.</source>
+            <translation>Der gewählte RTL-SDR-Empfänger hat sich geändert. Wähle ihn erneut aus.</translation>
         </message>
         <message>
             <source>Invalid tuner frequency</source>
@@ -219,6 +361,14 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Mitschnitt starten</translation>
         </message>
         <message>
+            <source>Device %1</source>
+            <translation>Gerät %1</translation>
+        </message>
+        <message>
+            <source>RTL-SDR · %1</source>
+            <translation>RTL-SDR · %1</translation>
+        </message>
+        <message>
             <source>Stop capture</source>
             <translation>Mitschnitt stoppen</translation>
         </message>
@@ -243,6 +393,66 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>IQ-Mitschnitt fehlgeschlagen (%1)</translation>
         </message>
         <message>
+            <source>System default</source>
+            <translation>Systemstandard</translation>
+        </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>&amp;Datei</translation>
+        </message>
+        <message>
+            <source>Open IQ file…</source>
+            <translation>IQ-Datei öffnen…</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Beenden</translation>
+        </message>
+        <message>
+            <source>&amp;Reception</source>
+            <translation>&amp;Empfang</translation>
+        </message>
+        <message>
+            <source>Select RTL-SDR receiver…</source>
+            <translation>RTL-SDR-Empfänger auswählen…</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>&amp;Ansicht</translation>
+        </message>
+        <message>
+            <source>&amp;Audio</source>
+            <translation>A&amp;udio</translation>
+        </message>
+        <message>
+            <source>Enable audio</source>
+            <translation>Audio einschalten</translation>
+        </message>
+        <message>
+            <source>Output device</source>
+            <translation>Ausgabegerät</translation>
+        </message>
+        <message>
+            <source>&amp;Tools</source>
+            <translation>E&amp;xtras</translation>
+        </message>
+        <message>
+            <source>Edit configuration…</source>
+            <translation>Konfiguration bearbeiten…</translation>
+        </message>
+        <message>
+            <source>&amp;Help</source>
+            <translation>&amp;Hilfe</translation>
+        </message>
+        <message>
+            <source>About DMR Analyzer</source>
+            <translation>Über DMR Analyzer</translation>
+        </message>
+        <message>
+            <source>DMR Air Interface Analyzer %1</source>
+            <translation>DMR-Luftschnittstellenanalysator %1</translation>
+        </message>
+        <message>
             <source>Measurements</source>
             <translation>Messwerte</translation>
         </message>
@@ -255,8 +465,8 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Laufzeit</translation>
         </message>
         <message>
-            <source>Sync corre&#xAD;lation</source>
-            <translation>Sync-Korre&#xAD;lation</translation>
+            <source>Sync corre­lation</source>
+            <translation>Sync-Korre­lation</translation>
         </message>
         <message>
             <source>Channel SNR</source>
@@ -272,7 +482,7 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
         </message>
         <message>
             <source>Carrier offset</source>
-            <translation>Träger&#xAD;versatz</translation>
+            <translation>Träger­versatz</translation>
         </message>
         <message>
             <source>Sym. fit (in / out)</source>
@@ -291,8 +501,12 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Äußere Töne (− / +)</translation>
         </message>
         <message>
-            <source>Pair-center asym&#xAD;metry</source>
-            <translation>Asym&#xAD;metrie der Paar&#xAD;mitten</translation>
+            <source>Pair-center asym­metry</source>
+            <translation>Asym­metrie der Paar­mitten</translation>
+        </message>
+        <message>
+            <source>Select SDR…</source>
+            <translation>SDR auswählen…</translation>
         </message>
         <message>
             <source>Modulation readings held</source>
@@ -355,16 +569,12 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Eye und Histogramm zentrieren</translation>
         </message>
         <message>
-            <source>Center plots</source>
-            <translation>Plots zentrieren</translation>
-        </message>
-        <message>
             <source>Track decision levels</source>
             <translation>Entscheidungspegel nachführen</translation>
         </message>
         <message>
-            <source>Audio</source>
-            <translation>Ton</translation>
+            <source>Decode Audio</source>
+            <translation>Audio dekodieren</translation>
         </message>
         <message>
             <source>Open IQ file</source>
@@ -465,10 +675,6 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>File</source>
             <translation>Datei</translation>
-        </message>
-        <message>
-            <source>RTL device index</source>
-            <translation>RTL-Geräteindex</translation>
         </message>
         <message>
             <source>Channel (MHz)</source>

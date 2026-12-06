@@ -41,11 +41,10 @@ public:
         if(sink) sink->stop();
         sink.reset();pending.clear();phase=0;
     }
-    void open(int mode) {
+    void open(int mode,const QAudioDevice& device) {
         close();
         input_channels=dmr::Session::audio_channels(mode);
         downmix=mode==dmr::Session::both_downmix;
-        auto device=QMediaDevices::defaultAudioOutput();
         if(device.isNull()){status=tr("No audio output");return;}
         format=QAudioFormat{};
         format.setSampleRate(8000);format.setChannelConfig(QAudioFormat::ChannelConfigStereo);

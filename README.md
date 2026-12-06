@@ -116,6 +116,15 @@ Select **RTL-SDR** for live reception or choose a channel IQ or raw IQ file as t
 build/dmr_analyzer tests/reference/inputs/dmr_voice_64ksps.cfile
 ```
 
+Use **SDR…** next to **Source** or **Reception → Select RTL-SDR receiver…**
+to choose a connected receiver. The dialog lists device names, USB indices, and
+serial numbers when available. The GUI remembers a receiver by its USB identity
+when it is unique and asks you to choose again if that receiver is unavailable.
+**File → Open IQ file…** selects a replay file. Press **Start** to play it.
+The timeslot selector and the Start and Capture buttons remain in the main window.
+Use **View → Center eye diagram and histogram** to change the plot reference
+and **Reception → Track decision levels** to toggle decision-level tracking.
+
 The file picker uses the capture's `.txt` sidecar, when present, for raw format and channel bandwidth. Raw replay uses the recorded rate and tuner offset when available and falls back to the receiver configuration. Real-time replay retains the final display at the end of the file.
 The **Replay information** table shows playback and sync status, the sync
 pattern, and the call details for both timeslots.
@@ -138,7 +147,7 @@ start for the selected device, and the known choices remain available
 between runs on that device. The GUI migrates older IF settings to their
 previously applied totals.
 
-The **Both** audio option plays TS1 on the left channel and TS2 on the right, with silence on either channel when its slot has no decoded audio. It requires a stereo-capable output. **Both - Downmix** averages the two slot signals and plays the mix on both stereo channels. **Auto**, **TS1** and **TS2** decode a single slot and play the same signal on both stereo channels. A mono-only device can play the downmix or single-slot signal through its single channel. Audio uses the Qt Multimedia default output and prefers 8 kHz stereo PCM. For other device formats it repeats or drops frames and maps them to the output channels. A bounded audio buffer decouples playback from DSP, allowing analysis to continue during slow output or device changes.
+The **Both** audio option plays TS1 on the left channel and TS2 on the right, with silence on either channel when its slot has no decoded audio. It requires a stereo-capable output. **Both - Downmix** averages the two slot signals and plays the mix on both stereo channels. **Auto**, **TS1** and **TS2** decode a single slot and play the same signal on both stereo channels. A mono-only device can play the downmix or single-slot signal through its single channel. **Audio → Output device** lists available outputs and offers **System default**. When the saved output is unplugged, playback uses the system default until it returns. Audio prefers 8 kHz stereo PCM. For other device formats it repeats or drops frames and maps them to the output channels. A bounded audio buffer decouples playback from DSP, allowing analysis to continue during slow output or device changes.
 
 ### Measurements and plots
 
@@ -269,6 +278,11 @@ can detect.
 
 On Linux the GUI stores settings in `~/.config/dmr-analyzer/receiver.ini`, or under `$XDG_CONFIG_HOME/dmr-analyzer/` when set. The file also stores control values and window geometry. The SDR section is initialized on the first live or raw reception and read on each **Start**. The display section is read when the application opens.
 
+Open **Tools → Edit configuration…** to change the receiver, display, or manual
+calibration settings in a validated form. **Restore Defaults** applies to the
+current tab. Saved receiver changes take effect at the next **Start**. Display
+and manual calibration changes take effect after restarting the application.
+
 ```ini
 [sdr]
 sample_rate=256000
@@ -326,7 +340,7 @@ fixed when comparing those readings across captures.
 
 #### Power calibration
 
-For live RTL-SDR reception, **Calibrate power…** measures and saves a
+For live RTL-SDR reception, **Tools → Calibrate power…** measures and saves a
 correction for each usable RF gain at the selected IF gain.
 
 1. Stop reception and select **RTL-SDR**, the device and the channel to

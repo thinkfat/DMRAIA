@@ -61,9 +61,9 @@ int main(int argc,char** argv) {
     auto* asymmetry=window.findChild<QLabel*>("pairAsymmetry");
     auto* select=window.findChild<QComboBox*>("timeslot");
     auto* source=window.findChild<QComboBox*>("source");
-    auto* device=window.findChild<QSpinBox*>("deviceIndex");
+    auto* device=window.findChild<QToolButton*>("selectReceiver");
     auto* button=window.findChild<QPushButton*>("start");
-    if(source->isEnabled() || device->isEnabled() || button->text()!="Stop")return 1;
+    if(!device || source->isEnabled() || device->isEnabled() || button->text()!="Stop")return 1;
     if(!tone || !upperTone || !asymmetry || !sync || !elapsed || !snr || !gate ||
        !replayInfo || replayInfo->title()!="Replay information" ||
        ts2->parentWidget()!=replayInfo || !ts2->alignment().testFlag(Qt::AlignRight))return 1;
@@ -158,12 +158,17 @@ int main(int argc,char** argv) {
             };
             app.processEvents();
             const int wideTableWidth=table->width();
-            if(tableLayout->horizontalSpacing()!=2 || !fillsSidebar())return 1;
+            if(tableLayout->horizontalSpacing()!=2 || tableLayout->verticalSpacing()!=1 || !fillsSidebar())return 1;
             window.resize(680,520);
             app.processEvents();
             const auto* scroll=window.findChild<QScrollArea*>();
             if(!fillsSidebar() || table->width()>=wideTableWidth || !scroll ||
-               scroll->horizontalScrollBar()->maximum()!=0)return 1;
+               scroll->horizontalScrollBar()->maximum()!=0){
+                std::fprintf(stderr,"Sidebar width %d, measurement table width %d, horizontal scroll %d\n",
+                             sidebar->width(),table->width(),
+                             scroll ? scroll->horizontalScrollBar()->maximum() : -1);
+                return 1;
+            }
             const QSize savedSize=window.size();
             window.close();
             Window restored(QString{});

@@ -4,6 +4,7 @@
 
 int main(int argc,char** argv) {
     QApplication app(argc,argv);
+    app.setApplicationVersion(QStringLiteral("0.0.3"));
     const auto locale=QLocale::system();
     QTranslator qt,analyzer;
     if(analyzer.load(locale,"dmr_analyzer","_",":/i18n")){

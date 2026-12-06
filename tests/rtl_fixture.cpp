@@ -9,21 +9,35 @@
 #include <thread>
 #include <vector>
 #include <cstdint>
-struct Radio {std::atomic<bool> stop{false}; int rate{},ppm{},gain{},if_gain[6]{}; uint32_t hz{};};
+struct Radio {std::atomic<bool> stop{false}; int rate{},ppm{},gain{},if_gain[6]{}; uint32_t hz{},index{};};
+static bool multiple() {return std::getenv("RTL_FIXTURE_RECEIVERS")!=nullptr;}
+static bool second(uint32_t index) {
+    const auto* order=std::getenv("RTL_FIXTURE_RECEIVERS");
+    return order && (std::strcmp(order,"reordered")==0 ? index==0 : index==1);
+}
 static bool calibration_mode() {
     const auto* mode=std::getenv("RTL_FIXTURE_MODE");
     return mode && std::strcmp(mode,"calibration")==0;
 }
 extern "C" {
-uint32_t rtlsdr_get_device_count(){return 1;}
-const char* rtlsdr_get_device_name(uint32_t){return "fixture";}
-int rtlsdr_open(Radio** dev,uint32_t index){if(index) return -1; *dev=new Radio;return 0;}
+uint32_t rtlsdr_get_device_count(){return multiple() ? 2 : 1;}
+const char* rtlsdr_get_device_name(uint32_t index){return second(index) ? "fixture receiver 2" : "fixture";}
+int rtlsdr_open(Radio** dev,uint32_t index){
+    if(index>=rtlsdr_get_device_count()) return -1;
+    *dev=new Radio;
+    (*dev)->index=index;
+    return 0;
+}
 int rtlsdr_close(Radio* dev){delete dev;return 0;}
-int rtlsdr_get_usb_strings(Radio*,char* manufacturer,char* product,char* serial) {
+int rtlsdr_get_device_usb_strings(uint32_t index,char* manufacturer,char* product,char* serial) {
+    if(index>=rtlsdr_get_device_count()) return -1;
     std::strcpy(manufacturer,"Test");
     std::strcpy(product,"Calibration");
-    std::strcpy(serial,"1");
+    std::strcpy(serial,second(index) ? "2" : "1");
     return 0;
+}
+int rtlsdr_get_usb_strings(Radio* device,char* manufacturer,char* product,char* serial) {
+    return rtlsdr_get_device_usb_strings(device->index,manufacturer,product,serial);
 }
 int rtlsdr_set_freq_correction(Radio* d,int ppm){d->ppm=ppm;return 0;}
 int rtlsdr_set_sample_rate(Radio* d,uint32_t rate){d->rate=rate;return 0;}

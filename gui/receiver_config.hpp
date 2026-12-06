@@ -8,12 +8,13 @@
 
 struct ReceiverConfig {
     int rate,offset,ppm;
-    static constexpr int default_rate=256000;
+    static constexpr int default_rate=256000, min_ppm=-100000, max_ppm=100000;
     static int defaultOffset(int rate) {
         return dmr::RawFrontend::valid_offset(rate,96000) ? 96000 : 80000;
     }
     bool valid() const {
-        return dmr::RawFrontend::valid_rate(rate) && dmr::RawFrontend::valid_offset(rate,offset);
+        return dmr::RawFrontend::valid_rate(rate) && dmr::RawFrontend::valid_offset(rate,offset) &&
+               ppm>=min_ppm && ppm<=max_ppm;
     }
     static QString configPath() {
         return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)

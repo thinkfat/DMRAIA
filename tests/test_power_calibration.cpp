@@ -6,6 +6,80 @@
 #include <cstdio>
 
 namespace {
+bool test_configuration(Window& window,QSettings& settings) {
+    auto* action=window.findChild<QAction*>("editConfiguration");
+    if(!action) return false;
+    settings.setValue("custom/test_value",42);
+    auto edit=[&](bool save){
+        bool valid=false;
+        QTimer::singleShot(0,&window,[&]{
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if(!dialog || dialog->objectName()!="configuration") return;
+            auto* buttons=dialog->findChild<QDialogButtonBox*>();
+            auto* rate=dialog->findChild<QSpinBox*>("sampleRate");
+            auto* offset=dialog->findChild<QSpinBox*>("tunerOffset");
+            auto* save_button=buttons->button(QDialogButtonBox::Save);
+            rate->setValue(500000);
+            if(save_button->isEnabled()){dialog->reject();return;}
+            rate->setValue(225001);
+            if(save_button->isEnabled()){dialog->reject();return;}
+            offset->setValue(80000);
+            valid=save_button->isEnabled();
+            if(valid && save) save_button->click();
+            else dialog->reject();
+        });
+        action->trigger();
+        settings.sync();
+        return valid;
+    };
+    if(!edit(false) || settings.value("sdr/sample_rate").toInt()!=300000) return false;
+    if(!edit(true) || settings.value("sdr/sample_rate").toInt()!=225001 ||
+       settings.value("sdr/tuner_offset_hz").toInt()!=80000 ||
+       settings.value("custom/test_value").toInt()!=42) return false;
+    settings.setValue("sdr/sample_rate",300000);
+    settings.setValue("sdr/tuner_offset_hz",96000);
+    settings.sync();
+    return true;
+}
+
+bool test_receiver_selection(Window& window,QSettings& settings) {
+    auto* select=window.findChild<QToolButton*>("selectReceiver");
+    auto* source=window.findChild<QComboBox*>("source");
+    auto* start=window.findChild<QPushButton*>("start");
+    auto* capture=window.findChild<QPushButton*>("captureIq");
+    if(!select || !source || !start || !capture) return false;
+    qputenv("RTL_FIXTURE_RECEIVERS","two");
+    QTimer::singleShot(0,&window,[&]{
+        auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if(!dialog || dialog->objectName()!="receiverSelection") return;
+        auto* list=dialog->findChild<QListWidget*>("rtlReceivers");
+        if(!list || list->count()!=2){dialog->reject();return;}
+        list->setCurrentRow(1);
+        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
+    });
+    select->click();
+    if(!source->currentText().contains("fixture receiver 2") ||
+       !settings.value("gui/sdr_identity").toStringList().contains("2")) return false;
+    qputenv("RTL_FIXTURE_RECEIVERS","reordered");
+    start->click();
+    QElapsedTimer timer;
+    timer.start();
+    while(!capture->isEnabled() && timer.elapsed()<3000){
+        QApplication::processEvents();
+        QThread::msleep(10);
+    }
+    if(!capture->isEnabled() || select->isEnabled()) return false;
+    start->click();
+    qunsetenv("RTL_FIXTURE_RECEIVERS");
+    bool asked=false;
+    QTimer::singleShot(0,&window,[&]{
+        auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if(dialog && dialog->objectName()=="receiverSelection"){asked=true;dialog->reject();}
+    });
+    start->click();
+    return asked && start->text()=="Start";
+}
+
 bool test_capture(Window& window) {
     auto* run=window.findChild<QPushButton*>("start");
     auto* capture=window.findChild<QPushButton*>("captureIq");
@@ -75,9 +149,9 @@ bool run_dialogs(Window& window,bool cancel) {
         }
     });
     answer.start(20);
-    auto* button=window.findChild<QPushButton*>("calibratePower");
+    auto* button=window.findChild<QAction*>("calibratePower");
     if(!button || !button->isEnabled()) return false;
-    button->click();
+    button->trigger();
     return entered_reference && finished;
 }
 
@@ -104,6 +178,7 @@ int main(int argc,char** argv) {
     settings.sync();
     Window window(QString{});
     window.show();
+    if(!test_configuration(window,settings)) return 12;
     if(!run_dialogs(window,true) || !settings.allKeys().filter("power_calibration/").isEmpty())
         return 1;
     if(!run_dialogs(window,false)) return 1;
@@ -149,5 +224,6 @@ int main(int argc,char** argv) {
     const bool captured=test_capture(window);
     QDir::setCurrent(previous);
     if(!captured) return 11;
+    if(!test_receiver_selection(window,settings)) return 13;
     return 0;
 }

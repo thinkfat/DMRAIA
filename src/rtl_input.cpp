@@ -38,6 +38,14 @@ struct Api {
     decltype(auto) count() {return lib.load<uint32_t(*)()>("rtlsdr_get_device_count")();}
     const char* name(unsigned i) {return lib.load<const char*(*)(uint32_t)>("rtlsdr_get_device_name")(i);}
 };
+template<class T>
+RtlUsbIdentity usb_identity(const Library& lib,const char* symbol,T device) {
+    using UsbStrings=int(*)(T,char*,char*,char*);
+    const auto strings=reinterpret_cast<UsbStrings>(dlsym(lib.handle,symbol));
+    std::array<char,256> manufacturer{},product{},serial{};
+    if(!strings || strings(device,manufacturer.data(),product.data(),serial.data())) return {};
+    return {manufacturer.data(),product.data(),serial.data()};
+}
 void checked(int status,const char* action) {
     if (status) throw std::runtime_error(std::string(action)+" failed ("+std::to_string(status)+")");
 }
@@ -79,6 +87,17 @@ void RtlInput::list() {
     auto count=api.count();
     if (!count) std::cout<<"No RTL-SDR devices found\n";
     for (unsigned i=0;i<count;++i) std::cout<<i<<"  "<<api.name(i)<<"\n";
+}
+std::vector<RtlDevice> RtlInput::devices() {
+    Api api;
+    std::vector<RtlDevice> result;
+    const auto count=api.count();
+    for(unsigned index=0;index<count;++index){
+        const char* name=api.name(index);
+        result.push_back({index,name ? name : "",
+                          usb_identity(api.lib,"rtlsdr_get_device_usb_strings",uint32_t(index))});
+    }
+    return result;
 }
 struct RtlInput::Impl {
     Api api;
@@ -133,6 +152,8 @@ struct RtlInput::Impl {
         Dev handle=nullptr;
         checked(api.lib.load<int(*)(Dev*,uint32_t)>("rtlsdr_open")(&handle,s.index),"rtlsdr_open");
         dev.reset(handle);
+        if(s.expected_device && !(usb_identity(api.lib,"rtlsdr_get_usb_strings",handle)==*s.expected_device))
+            throw std::runtime_error("The selected RTL-SDR receiver changed. Select it again.");
         int64_t tuner=int64_t(s.channel)+s.offset;
         if (tuner<=0 || tuner>UINT32_MAX) throw std::runtime_error("Invalid tuner frequency");
         setting("rtlsdr_set_sample_rate",uint32_t(s.rate));
@@ -232,16 +253,12 @@ void RtlInput::set_gain(int value) {impl->set_gain(value);}
 void RtlInput::set_if_gain(std::optional<int> value) {impl->set_if_gain(value,true);}
 RtlGainLevels RtlInput::applied_gains() const {return {impl->applied_rf,impl->applied_if};}
 std::string RtlInput::calibration_device_id() const {
-    using UsbStrings=int(*)(Dev,char*,char*,char*);
-    auto strings=reinterpret_cast<UsbStrings>(dlsym(impl->api.lib.handle,"rtlsdr_get_usb_strings"));
-    std::array<char,256> manufacturer{},product{},serial{};
-    if(!strings || strings(impl->dev.get(),manufacturer.data(),product.data(),serial.data()) || !serial[0])
-        return {};
+    const auto usb=usb_identity(impl->api.lib,"rtlsdr_get_usb_strings",impl->dev.get());
+    if(usb.serial.empty()) return {};
     std::string id=std::to_string(impl->type);
-    for(const auto* field:{&manufacturer,&product,&serial}){
+    for(const auto* field:{&usb.manufacturer,&usb.product,&usb.serial}){
         id+='-';
         for(unsigned char c:*field){
-            if(!c) break;
             constexpr char hex[]="0123456789abcdef";
             id+=hex[c>>4];id+=hex[c&15];
         }

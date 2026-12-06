@@ -6,12 +6,19 @@
 #include <vector>
 
 namespace dmr {
+struct RtlUsbIdentity {
+    std::string manufacturer,product,serial;
+    bool operator==(const RtlUsbIdentity& other) const {
+        return manufacturer==other.manufacturer && product==other.product && serial==other.serial;
+    }
+};
 struct RtlSettings {
     unsigned index=0;
     uint32_t channel=0;
     int rate=256000, offset=96000, gain_tenths=190, ppm=0;
     std::optional<int> if_db;
     bool exact_if_gain=false;
+    std::optional<RtlUsbIdentity> expected_device;
 };
 struct RtlGains {
     unsigned device_index;
@@ -22,9 +29,15 @@ struct RtlGains {
 struct RtlGainLevels {
     std::optional<int> rf_tenths, if_db;
 };
+struct RtlDevice {
+    unsigned index;
+    std::string name;
+    RtlUsbIdentity usb;
+};
 class RtlInput {
 public:
     static void list();
+    static std::vector<RtlDevice> devices();
     static int legacy_if_gain_total(int requested_db);
     explicit RtlInput(const RtlSettings&);
     ~RtlInput();
