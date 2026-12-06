@@ -48,6 +48,13 @@ def test_rtl(binary, root, session, with_audio):
     for name in ("a.wav","e.csv","s.csv") if with_audio else ("e.csv","s.csv"):
         assert (out/name).read_bytes()==(replay/name).read_bytes()
     live(folder/"high",["--seconds","1","--raw-rate","1024000","--ppm","-17"])
+    for rate in (3199999,3200000):
+        testdir=folder/str(rate)
+        result=live(testdir,["--seconds","1","--raw-rate",str(rate),
+                             "--spectrum",testdir/"spectrum"],"paced")
+        assert "dropped_pairs=0" in result.stderr,result
+        assert (testdir/"rx.cu8").stat().st_size==2*rate
+        assert f"sample_rate={rate}\n" in (testdir/"rx.cu8.txt").read_text()
     bad=live(folder/"overrun",[],"overflow",False)
     assert bad.returncode and "overrun" in bad.stderr and "dropped_pairs=1048576" in bad.stderr
     tiny=folder/"tiny"

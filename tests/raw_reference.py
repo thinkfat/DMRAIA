@@ -74,3 +74,23 @@ def test_raw(binary, root, capture, with_audio):
     with (work/"states.csv").open() as f:
         last=list(csv.DictReader(f))[-1]
     assert (last["ts2_tg"], last["ts2_source"], last["ts1_source"])==("9","2636678","")
+
+    # Construct the same voice fixture on a raw clock with a fractional ratio.
+    work=root/"fractional_dmr"
+    work.mkdir()
+    rate, offset=225001,80000
+    count=(len(samples)*rate+63999)//64000
+    source=work/"voice.cf32"
+    with source.open("wb") as f:
+        for start in range(0,count,65536):
+            n=np.arange(start,min(start+65536,count),dtype=np.int64)
+            x=samples[n*64000//rate]
+            shifted=x*np.exp(-2j*np.pi*offset*n/rate)
+            (shifted+.1).astype("<c8").tofile(f)
+    r=subprocess.run([binary,source,"--raw-rate",str(rate),"--slot","2",
+                      "--events",work/"e.csv","--slot-states",work/"states.csv",
+                      "--spectrum",work/"spec"],check=True,capture_output=True,text=True)
+    assert "samples48=949379 " in r.stdout and "voice_bursts=84 " in r.stdout
+    with (work/"states.csv").open() as f:
+        last=list(csv.DictReader(f))[-1]
+    assert (last["ts2_tg"], last["ts2_source"])==("9","2636678")

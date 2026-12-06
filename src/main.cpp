@@ -75,8 +75,8 @@ Options parse(int argc,char** argv) {
         else if (opt=="--seconds" && o.live) o.seconds=integer(value,1,86400);
         else if (opt=="--record-iq" && o.live) o.capture=value;
         else if (opt=="--slot") o.slot=integer(value,0,2);
-        else if (opt=="--raw-rate") o.raw_rate=integer(value,256000,1024000);
-        else if (opt=="--tuner-offset") o.tuner_offset=integer(value,-512000,512000);
+        else if (opt=="--raw-rate") o.raw_rate=integer(value,dmr::RawFrontend::min_rate,dmr::RawFrontend::max_rate);
+        else if (opt=="--tuner-offset") o.tuner_offset=integer(value,-dmr::RawFrontend::max_rate/2,dmr::RawFrontend::max_rate/2);
         else if (opt=="--channel-bw") o.channel_bw=integer(value,6000,16000);
         else if (opt=="--raw-format") o.raw_format=value;
         else if (opt=="--wav") o.wav=value;
@@ -94,8 +94,8 @@ Options parse(int argc,char** argv) {
     }
     if (o.events.empty()) throw runtime_error("--events is required");
     if (!o.wide_iq.empty() && o.spectrum.empty()) throw runtime_error("--wide-iq requires --spectrum DIR");
-    if (o.raw_rate && o.raw_rate!=256000 && o.raw_rate!=1024000)
-        throw runtime_error("Supported raw rates: 256000, 1024000");
+    if (o.raw_rate && !dmr::RawFrontend::valid_rate(o.raw_rate))
+        throw runtime_error("Raw rate must be 225001–300000 or 900001–3200000 S/s");
     if (!o.raw_rate && (o.tuner_offset || o.channel_bw || !o.raw_format.empty()))
         throw runtime_error("Raw input options require --raw-rate");
     if (o.raw_rate && !o.wide_iq.empty()) throw runtime_error("Raw input provides both branches");
@@ -106,7 +106,9 @@ Options parse(int argc,char** argv) {
         if (!o.raw_format.empty() && o.raw_format!="cu8") throw runtime_error("RTL input is cu8");
         o.raw_format="cu8";
     }
-    if (o.raw_rate) o.tuner_offset=o.tuner_offset.value_or(o.raw_rate==256000 ? 96000 : 100000);
+    if (o.raw_rate && !o.tuner_offset)
+        o.tuner_offset=o.raw_rate>300000 ? 100000 :
+                       dmr::RawFrontend::valid_offset(o.raw_rate,96000) ? 96000 : 80000;
     if (o.live) {o.live->rate=o.raw_rate; o.live->offset=*o.tuner_offset;}
     return o;
 }
@@ -386,7 +388,8 @@ int main(int argc,char** argv) {
     if (argc==2 && string(argv[1])=="--help") {
         cout<<"dmr_replay --list-devices\ndmr_replay --rtl INDEX --channel-hz HZ --events OUT.csv [--wav OUT.wav] [--seconds N] [--ppm N] [--gain-db DB] [--if-gain-db DB] [--record-iq OUT.cu8] [raw and analysis options]\n";
         cout<<"dmr_replay CHANNEL.cf32 --events OUT.csv [--wav OUT.wav] [--slot 0|1|2] "
-              "[--block-size N[,M,...]] [--raw-rate 256000|1024000 [--raw-format cf32|cu8] [--tuner-offset Hz] [--channel-bw Hz]] [--rrc-bypass] [--spectrum DIR [--wide-iq WIDE.cf32]] [--measurements DIR] [--slot-states OUT.csv] [--checkpoints DIR]\n";
+              "[--block-size N[,M,...]] [--raw-rate SAMPLES_PER_SECOND [--raw-format cf32|cu8] [--tuner-offset Hz] [--channel-bw Hz]] [--rrc-bypass] [--spectrum DIR [--wide-iq WIDE.cf32]] [--measurements DIR] [--slot-states OUT.csv] [--checkpoints DIR]\n"
+              "Raw rates: 225001–300000 or 900001–3200000 S/s\n";
         return 0;
     }
     try {

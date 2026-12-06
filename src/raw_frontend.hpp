@@ -1,12 +1,20 @@
 #pragma once
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace dmr {
 // Positive offset means tuner frequency minus assigned channel frequency, in Hz.
 class RawFrontend {
 public:
+    static constexpr int output_rate=64000, min_rate=225001, max_rate=3200000;
+    static constexpr bool valid_rate(int rate) {
+        return (rate>=min_rate && rate<=300000) || (rate>=900001 && rate<=max_rate);
+    }
+    static constexpr bool valid_offset(int rate,int offset) {
+        return 2*std::int64_t(offset)+48000<rate && 48000-2*std::int64_t(offset)<rate;
+    }
     RawFrontend(int rate, int offset_hz, int bandwidth_hz=12000);
     // Interleaved I,Q in all buffers. Empty blocks preserve all stream state.
     void process(const float* input,std::size_t pairs,std::vector<float>& channel,
@@ -15,10 +23,14 @@ public:
     int delay_input_samples() const { return channel_taps.size()/2; }
 private:
     std::vector<float> channel_taps,wide_taps;
+    std::vector<std::vector<float>> channel_phases,wide_phases;
     std::vector<float> ring_i,ring_q;
     std::vector<std::complex<float>> oscillator;
     std::size_t cursor=0,phase=0;
-    int decimation=0,countdown=0;
+    const int input_rate;
+    int countdown=0,output_lag=0;
     void filter(const std::vector<float>& taps,std::vector<float>& output) const;
+    void filter_fractional(const std::vector<std::vector<float>>& phases,
+                           std::vector<float>& output) const;
 };
 }

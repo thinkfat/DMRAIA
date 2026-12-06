@@ -161,8 +161,8 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Überlauf des RTL-Eingangspuffers</translation>
         </message>
         <message>
-            <source>Raw rate must be 256000 or 1024000</source>
-            <translation>Die Rohdatenrate muss 256000 oder 1024000 betragen</translation>
+            <source>Raw rate must be 225001–300000 or 900001–3200000 S/s</source>
+            <translation>Die Rohdatenrate muss 225001–300000 oder 900001–3200000 S/s betragen</translation>
         </message>
         <message>
             <source>Channel and wide analysis band must fit inside raw Nyquist interval</source>

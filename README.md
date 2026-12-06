@@ -61,6 +61,13 @@ Use new output filenames for each run. The events CSV covers both slots and reco
 
 Raw input can be headerless complex float32 (`cf32`, the default) or interleaved unsigned bytes (`cu8`). CU8 values are normalized as `(value - 127.5) / 128`. The tuner offset is the recorded tuner center frequency minus the DMR channel frequency. For example, the default 256 kS/s profile uses a tuner center of 438.4085 MHz for a channel at 438.3125 MHz.
 
+Set `--raw-rate` to an integer in either of the RTL-SDR ranges,
+225,001–300,000 or 900,001–3,200,000 S/s. The CLI defaults to a +96 kHz
+tuner offset in the lower range (+80 kHz when +96 kHz cannot fit) and
++100 kHz in the upper range. The offset magnitude plus 24 kHz must be
+strictly below half the sample rate. Specify the recorded offset for
+files that use a different value.
+
 | Input rate | Default tuner offset | Decimation | Shared FIR delay in input samples |
 | --- | ---: | ---: | ---: |
 | 256 kS/s | +96 kHz | 4 | 123 |
@@ -75,7 +82,7 @@ build/dmr_replay recording.cfile --raw-rate 1024000 --tuner-offset 250000 \
   --events offset-events.csv --spectrum offset-spectrum
 ```
 
-`dmr::RawFrontend` digitally centers the channel and moves receiver DC into the filters' stopbands. It produces synchronized narrowband and wideband outputs at 64 kS/s. The narrow Hamming FIR accepts a full channel bandwidth of 6–16 kHz (12 kHz by default) and has a 2.5 kHz transition width. The wide FIR has a 21 kHz cutoff and a 4 kHz transition width. The shorter wideband filter is delay-aligned with the narrowband filter. Decimation starts at input sample 0 with zero-initialized filter history. Raw replay ends at the last input sample. The CLI computes the wideband branch when spectrum or checkpoint output is requested.
+`dmr::RawFrontend` digitally centers the channel and moves receiver DC into the filters' stopbands. It produces synchronized narrowband and wideband outputs at 64 kS/s. Rates that are multiples of 64 kS/s use integer decimation. Other rates use fractional-delay FIR phases on the same 64 kS/s clock. The narrow Hamming FIR accepts a full channel bandwidth of 6–16 kHz (12 kHz by default) and has a 2.5 kHz transition width. The wide FIR has a 21 kHz cutoff and a 4 kHz transition width. The shorter wideband filter is delay-aligned with the narrowband filter. Resampling starts at input sample 0 with zero-initialized filter history. Raw replay ends at the last input sample. The CLI computes the wideband branch when spectrum or checkpoint output is requested.
 
 ### Live RTL-SDR reception
 
@@ -98,6 +105,8 @@ build/dmr_replay live.cu8 --raw-rate 256000 --raw-format cu8 \
 ```
 
 The asynchronous USB reader uses a preallocated ring for 524,288 IQ pairs. The CLI reports peak ring occupancy, discarded pairs, processed pairs and DSP processing time. The ring counters measure losses at the adapter. Losses before the USB callback may go undetected because the stream has no hardware sample counter. On a reported USB error or ring overrun, the CLI finalizes output for the contiguous section and exits with an error status.
+
+The [RTL-SDR driver](https://github.com/osmocom/rtl-sdr/blob/master/include/rtl-sdr.h) warns that rates above 2.4 MS/s can lose samples. For example, use `rtl_test -s 3200000` to check the dongle and USB connection at 3.2 MS/s. A higher raw rate widens the IQ capture. The spectrum and DMR analysis still run at 48 kS/s after channel filtering.
 
 ## Qt analyzer
 
@@ -276,7 +285,7 @@ deviation_half_range_hz=4000
 eye_trace_count=200
 ```
 
-The tuner offset keeps receiver DC away from the channel. Frequency correction is a signed integer in ppm and applies to the SDR hardware during live reception. Channel-filtered files always use 64 kS/s.
+Set `sample_rate` in the `[sdr]` section to any of the supported raw rates above. The tuner offset keeps receiver DC away from the channel. For example, set `tuner_offset_hz=80000` at 225,001 S/s. A raw replay sidecar can specify the capture's own rate and offset. Frequency correction is a signed integer in ppm and applies to the SDR hardware during live reception. Channel-filtered files always use 64 kS/s.
 
 `update_interval_ms` controls how often the spectrum, waterfall, 4FSK eye,
 histogram, and their live readings refresh. It accepts integers from 20

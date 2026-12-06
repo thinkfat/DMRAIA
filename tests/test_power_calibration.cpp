@@ -38,7 +38,7 @@ bool test_capture(Window& window) {
     if(!data.open(QIODevice::ReadOnly) || data.size()%2 || data.read(2)!=QByteArray::fromHex("9080") ||
        !sidecar.open(QIODevice::ReadOnly)) return false;
     const auto info=sidecar.readAll();
-    if(!info.contains("format=cu8\n") || !info.contains("sample_rate=256000\n") ||
+    if(!info.contains("format=cu8\n") || !info.contains("sample_rate=300000\n") ||
        !info.contains("channel_hz=438312500\n") || !info.contains("tuner_offset_hz=96000\n") ||
        !info.contains("rf_gain_db=19.2\n") || !info.contains("if_gain_db=30\n")) return false;
 
@@ -100,6 +100,7 @@ int main(int argc,char** argv) {
     QApplication app(argc,argv);
     QSettings settings(ReceiverConfig::configPath(),QSettings::IniFormat);
     settings.setValue("gui/if_gain_total_db",30);
+    settings.setValue("sdr/sample_rate",300000);
     settings.sync();
     Window window(QString{});
     window.show();
@@ -110,7 +111,7 @@ int main(int argc,char** argv) {
 
     dmr::InputProfile input;
     input.live=input.cu8=true;
-    input.rate=input.rtl.rate;
+    input.rate=input.rtl.rate=300000;
     input.rtl.channel=438312500;
     input.rtl.if_db=30;
     settings.beginGroup("power_calibration");

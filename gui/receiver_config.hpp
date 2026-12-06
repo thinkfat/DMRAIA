@@ -1,13 +1,20 @@
 #pragma once
+#include "raw_frontend.hpp"
 #include <QCoreApplication>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QDir>
 #include <stdexcept>
-#include <cmath>
 
 struct ReceiverConfig {
     int rate,offset,ppm;
+    static constexpr int default_rate=256000;
+    static int defaultOffset(int rate) {
+        return dmr::RawFrontend::valid_offset(rate,96000) ? 96000 : 80000;
+    }
+    bool valid() const {
+        return dmr::RawFrontend::valid_rate(rate) && dmr::RawFrontend::valid_offset(rate,offset);
+    }
     static QString configPath() {
         return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                +"/dmr-analyzer/receiver.ini";
@@ -23,10 +30,10 @@ struct ReceiverConfig {
             if(!ok) throw std::runtime_error(QCoreApplication::translate("ReceiverConfig","%1 – invalid value for %2").arg(path,key).toStdString());
             return value;
         };
-        ReceiverConfig c{read("sample_rate",256000),read("tuner_offset_hz",96000),read("frequency_correction_ppm",0)};
+        const int rate=read("sample_rate",default_rate);
+        ReceiverConfig c{rate,read("tuner_offset_hz",defaultOffset(rate)),read("frequency_correction_ppm",0)};
         settings.sync();
-        if(settings.status()!=QSettings::NoError || (c.rate!=256000 && c.rate!=1024000) ||
-           std::abs(double(c.offset))+24000>=c.rate/2)
+        if(settings.status()!=QSettings::NoError || !c.valid())
             throw std::runtime_error(QCoreApplication::translate("ReceiverConfig","Check the receiver configuration: %1").arg(path).toStdString());
         return c;
     }

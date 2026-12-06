@@ -36,7 +36,7 @@ inline QString sessionMessage(const std::string& message) {
         QT_TRANSLATE_NOOP("Session","USB reception ended unexpectedly"),
         QT_TRANSLATE_NOOP("Session","Incomplete USB IQ pair"),
         QT_TRANSLATE_NOOP("Session","RTL input queue overrun"),
-        QT_TRANSLATE_NOOP("Session","Raw rate must be 256000 or 1024000"),
+        QT_TRANSLATE_NOOP("Session","Raw rate must be 225001–300000 or 900001–3200000 S/s"),
         QT_TRANSLATE_NOOP("Session","Channel and wide analysis band must fit inside raw Nyquist interval"),
         QT_TRANSLATE_NOOP("Session","Channel bandwidth must be 6000..16000 Hz")
     };

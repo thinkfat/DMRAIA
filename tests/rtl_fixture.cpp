@@ -79,11 +79,18 @@ int rtlsdr_read_async(Radio* d,void(*cb)(unsigned char*,uint32_t,void*),void* ct
     } else {
         FILE* input=std::fopen(std::getenv("RTL_FIXTURE_IQ"),"rb");
         if (!input) return -1;
+        const auto start=std::chrono::steady_clock::now();
+        const bool paced=mode && std::strcmp(mode,"paced")==0;
+        uint64_t bytes=0;
         while (!d->stop) {
             size_t n=std::fread(buf.data(),1,len,input);
             if (!n) break;
             cb(buf.data(),n,ctx);
-            std::this_thread::sleep_for(std::chrono::milliseconds(3));
+            bytes+=n;
+            if(paced)
+                std::this_thread::sleep_until(start+std::chrono::microseconds(500000*bytes/d->rate));
+            else
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
         }
         std::fclose(input);
         if (mode && std::strcmp(mode,"disconnect")==0) return -4;

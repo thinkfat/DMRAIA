@@ -298,7 +298,7 @@ class Window : public QWidget {
                         bool ok=false;p.rtl.offset=meta["tuner_offset_hz"].toInt(&ok);
                         if(!ok)throw std::runtime_error(tr("Invalid tuner offset in the recording metadata file").toStdString());
                     }
-                    if(p.rate!=256000 && p.rate!=1024000)
+                    if(!dmr::RawFrontend::valid_rate(p.rate))
                         throw std::runtime_error(tr("Invalid sample rate in the recording metadata file").toStdString());
                 }
             } catch(const std::exception& e){QMessageBox::warning(this,tr("Reception"),QString::fromUtf8(e.what()));return;}

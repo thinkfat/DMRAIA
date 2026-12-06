@@ -5,6 +5,9 @@
 #include <vector>
 
 int main() {
+    using dmr::RawFrontend;
+    for(int rate:{225000,300001,900000,3200001})
+        if(RawFrontend::valid_rate(rate)) throw std::runtime_error("Invalid RTL rate accepted");
     for (int rate:{256000,1024000}) {
         int offset=rate==256000 ? 96000 : 100000;
         dmr::RawFrontend rx(rate,offset);
@@ -45,6 +48,45 @@ int main() {
             auto actual=std::complex<double>((*stream)[2*pos],(*stream)[2*pos+1]);
             if (pos!=200 || std::abs(actual/peak-phase)>1e-6)
                 throw std::runtime_error("FIR branch timing or mixer sign");
+        }
+    }
+
+    for(int rate:{225001,300000,900001,2048000,2400000,3199999,3200000}){
+        const int offset=80000;
+        const size_t count=rate/100;
+        const double turn=2*std::acos(-1.);
+        RawFrontend rx(rate,offset),chunked(rate,offset);
+        std::vector<float> input(2*count),narrow,wide,part_narrow,part_wide;
+        for(size_t i=0;i<count;++i){
+            const auto center=.125*std::polar(1.,turn*(1500-offset)*i/rate);
+            const auto adjacent=.0625*std::polar(1.,turn*(18000-offset)*i/rate);
+            input[2*i]=.25+center.real()+adjacent.real();
+            input[2*i+1]=center.imag()+adjacent.imag();
+        }
+        rx.process(input.data(),count,narrow,&wide);
+        const auto outputs=1+(count-1)*RawFrontend::output_rate/rate;
+        if(narrow.size()!=2*outputs || wide.size()!=narrow.size())
+            throw std::runtime_error("Fractional raw sample count");
+        size_t pos=0;
+        for(size_t i=0;i<count;){
+            const auto take=std::min(count-i,i%173+1);
+            chunked.process(input.data()+2*i,take,part_narrow,&part_wide);
+            if(part_narrow.size()!=part_wide.size() ||
+               !std::equal(part_narrow.begin(),part_narrow.end(),narrow.begin()+pos) ||
+               !std::equal(part_wide.begin(),part_wide.end(),wide.begin()+pos))
+                throw std::runtime_error("Raw fractional timing changed at a block boundary");
+            pos+=part_narrow.size();
+            i+=take;
+        }
+        if(pos!=narrow.size()) throw std::runtime_error("Lost fractional output");
+        for(size_t j=160;j<outputs;++j){
+            const double time=double(j)/RawFrontend::output_rate-double(rx.delay_input_samples())/rate;
+            const auto signal=.125*std::polar(1.,turn*1500*time);
+            const auto adjacent=.0625*std::polar(1.,turn*18000*time);
+            const std::complex<double> actual(narrow[2*j],narrow[2*j+1]);
+            const std::complex<double> actual_wide(wide[2*j],wide[2*j+1]);
+            if(std::abs(actual-signal)>.0005 || std::abs(actual_wide-signal-adjacent)>.0005)
+                throw std::runtime_error("Raw fractional frequency, gain, or delay");
         }
     }
 }
