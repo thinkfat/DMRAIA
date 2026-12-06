@@ -1,5 +1,7 @@
 #pragma once
 #include "rtl_input.hpp"
+
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <locale>
@@ -10,48 +12,92 @@ namespace dmr {
 struct OutputFile {
     std::filesystem::path path;
     std::FILE* stream;
-    bool complete=false;
-    explicit OutputFile(std::filesystem::path name):path(std::move(name)),stream(std::fopen(path.c_str(),"wbx")) {
-        if(!stream) throw std::runtime_error("Cannot create new file: "+path.string());
+    bool complete = false;
+    explicit OutputFile(std::filesystem::path name)
+        : path(std::move(name)),
+          stream(std::fopen(path.c_str(), "wbx"))
+    {
+        if (!stream) {
+            throw std::runtime_error("Cannot create new file: " +
+                                     path.string());
+        }
     }
-    OutputFile(const OutputFile&)=delete;
-    ~OutputFile() {
-        if(stream) std::fclose(stream);
-        if(!complete){std::error_code ec;std::filesystem::remove(path,ec);}
+    OutputFile(const OutputFile&) = delete;
+    ~OutputFile()
+    {
+        if (stream) {
+            std::fclose(stream);
+        }
+        if (!complete) {
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
     }
-    void write(const void* data,size_t bytes) {
-        if(bytes && std::fwrite(data,1,bytes,stream)!=bytes)
-            throw std::runtime_error("Write failed: "+path.string());
+    void write(const void* data, std::size_t bytes)
+    {
+        if (bytes && std::fwrite(data, 1, bytes, stream) != bytes) {
+            throw std::runtime_error("Write failed: " + path.string());
+        }
     }
-    void close() {
-        auto* handle=stream;
-        stream=nullptr;
-        if(std::fclose(handle)) throw std::runtime_error("Close failed: "+path.string());
+    void close()
+    {
+        auto* handle = stream;
+        stream = nullptr;
+        if (std::fclose(handle)) {
+            throw std::runtime_error("Close failed: " + path.string());
+        }
     }
 };
 
 class IqCapture {
-    OutputFile samples,sidecar;
-    bool written=false;
+    OutputFile samples;
+    OutputFile sidecar;
+    bool written = false;
+
 public:
-    explicit IqCapture(const std::filesystem::path& path):samples(path),sidecar(path.string()+".txt") {}
-    void describe(const RtlSettings& rtl,int bandwidth,const RtlGainLevels& gain) {
+    explicit IqCapture(const std::filesystem::path& path)
+        : samples(path),
+          sidecar(path.string() + ".txt")
+    {
+    }
+    void
+    describe(const RtlSettings& rtl, int bandwidth, const RtlGainLevels& gain)
+    {
         std::ostringstream info;
         info.imbue(std::locale::classic());
-        info<<"format=cu8\nsample_rate="<<rtl.rate<<"\nchannel_hz="<<rtl.channel
-            <<"\ntuner_hz="<<int64_t(rtl.channel)+rtl.offset
-            <<"\nfrequency_correction_ppm="<<rtl.ppm<<"\ntuner_offset_hz="<<rtl.offset
-            <<"\nchannel_bw_hz="<<bandwidth<<"\nrf_gain_db="<<gain.rf_tenths.value()/10.<<'\n';
-        if(gain.if_db) info<<"if_gain_db="<<*gain.if_db<<'\n';
-        info<<"replay_options=--raw-format cu8 --raw-rate "<<rtl.rate<<" --tuner-offset "
-            <<rtl.offset<<" --channel-bw "<<bandwidth<<'\n';
-        const auto text=info.str();
-        sidecar.write(text.data(),text.size());
+        info << "format=cu8\nsample_rate=" << rtl.rate
+             << "\nchannel_hz=" << rtl.channel
+             << "\ntuner_hz=" << int64_t(rtl.channel) + rtl.offset
+             << "\nfrequency_correction_ppm=" << rtl.ppm
+             << "\ntuner_offset_hz=" << rtl.offset
+             << "\nchannel_bw_hz=" << bandwidth
+             << "\nrf_gain_db=" << gain.rf_tenths.value() / 10. << '\n';
+        if (gain.if_db) {
+            info << "if_gain_db=" << *gain.if_db << '\n';
+        }
+        info << "replay_options=--raw-format cu8 --raw-rate " << rtl.rate
+             << " --tuner-offset " << rtl.offset << " --channel-bw "
+             << bandwidth << '\n';
+        const auto text = info.str();
+        sidecar.write(text.data(), text.size());
         sidecar.close();
     }
-    void write(const void* data,size_t bytes) {samples.write(data,bytes);written|=bytes!=0;}
-    bool has_samples() const {return written;}
-    void close() {samples.close();}
-    void keep() {samples.complete=sidecar.complete=true;}
+    void write(const void* data, std::size_t bytes)
+    {
+        samples.write(data, bytes);
+        written |= bytes != 0;
+    }
+    bool has_samples() const
+    {
+        return written;
+    }
+    void close()
+    {
+        samples.close();
+    }
+    void keep()
+    {
+        samples.complete = sidecar.complete = true;
+    }
 };
 }

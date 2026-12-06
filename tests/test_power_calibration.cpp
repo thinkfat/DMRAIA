@@ -1,229 +1,354 @@
 #include "../gui/window.hpp"
-#include <QTemporaryDir>
+
 #include <QElapsedTimer>
+#include <QTemporaryDir>
 #include <QThread>
+
 #include <chrono>
 #include <cstdio>
 
 namespace {
-bool test_configuration(Window& window,QSettings& settings) {
-    auto* action=window.findChild<QAction*>("editConfiguration");
-    if(!action) return false;
-    settings.setValue("custom/test_value",42);
-    auto edit=[&](bool save){
-        bool valid=false;
-        QTimer::singleShot(0,&window,[&]{
-            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            if(!dialog || dialog->objectName()!="configuration") return;
-            auto* buttons=dialog->findChild<QDialogButtonBox*>();
-            auto* rate=dialog->findChild<QSpinBox*>("sampleRate");
-            auto* offset=dialog->findChild<QSpinBox*>("tunerOffset");
-            auto* save_button=buttons->button(QDialogButtonBox::Save);
+bool test_configuration(Window& window, QSettings& settings)
+{
+    auto* action = window.findChild<QAction*>("editConfiguration");
+    if (!action) {
+        return false;
+    }
+    settings.setValue("custom/test_value", 42);
+    auto edit = [&](bool save) {
+        bool valid = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog =
+                qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dialog || dialog->objectName() != "configuration") {
+                return;
+            }
+            auto* buttons = dialog->findChild<QDialogButtonBox*>();
+            auto* rate = dialog->findChild<QSpinBox*>("sampleRate");
+            auto* offset = dialog->findChild<QSpinBox*>("tunerOffset");
+            auto* save_button = buttons->button(QDialogButtonBox::Save);
             rate->setValue(500000);
-            if(save_button->isEnabled()){dialog->reject();return;}
+            if (save_button->isEnabled()) {
+                dialog->reject();
+                return;
+            }
             rate->setValue(225001);
-            if(save_button->isEnabled()){dialog->reject();return;}
+            if (save_button->isEnabled()) {
+                dialog->reject();
+                return;
+            }
             offset->setValue(80000);
-            valid=save_button->isEnabled();
-            if(valid && save) save_button->click();
-            else dialog->reject();
+            valid = save_button->isEnabled();
+            if (valid && save) {
+                save_button->click();
+            } else {
+                dialog->reject();
+            }
         });
         action->trigger();
         settings.sync();
         return valid;
     };
-    if(!edit(false) || settings.value("sdr/sample_rate").toInt()!=300000) return false;
-    if(!edit(true) || settings.value("sdr/sample_rate").toInt()!=225001 ||
-       settings.value("sdr/tuner_offset_hz").toInt()!=80000 ||
-       settings.value("custom/test_value").toInt()!=42) return false;
-    settings.setValue("sdr/sample_rate",300000);
-    settings.setValue("sdr/tuner_offset_hz",96000);
+    if (!edit(false) || settings.value("sdr/sample_rate").toInt() != 300000) {
+        return false;
+    }
+    if (!edit(true) || settings.value("sdr/sample_rate").toInt() != 225001 ||
+        settings.value("sdr/tuner_offset_hz").toInt() != 80000 ||
+        settings.value("custom/test_value").toInt() != 42) {
+        return false;
+    }
+    settings.setValue("sdr/sample_rate", 300000);
+    settings.setValue("sdr/tuner_offset_hz", 96000);
     settings.sync();
     return true;
 }
 
-bool test_receiver_selection(Window& window,QSettings& settings) {
-    auto* select=window.findChild<QToolButton*>("selectReceiver");
-    auto* source=window.findChild<QComboBox*>("source");
-    auto* start=window.findChild<QPushButton*>("start");
-    auto* capture=window.findChild<QPushButton*>("captureIq");
-    if(!select || !source || !start || !capture) return false;
-    qputenv("RTL_FIXTURE_RECEIVERS","two");
-    QTimer::singleShot(0,&window,[&]{
-        auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        if(!dialog || dialog->objectName()!="receiverSelection") return;
-        auto* list=dialog->findChild<QListWidget*>("rtlReceivers");
-        if(!list || list->count()!=2){dialog->reject();return;}
+bool test_receiver_selection(Window& window, QSettings& settings)
+{
+    auto* select = window.findChild<QToolButton*>("selectReceiver");
+    auto* source = window.findChild<QComboBox*>("source");
+    auto* start = window.findChild<QPushButton*>("start");
+    auto* capture = window.findChild<QPushButton*>("captureIq");
+    if (!select || !source || !start || !capture) {
+        return false;
+    }
+    qputenv("RTL_FIXTURE_RECEIVERS", "two");
+    QTimer::singleShot(0, &window, [&] {
+        auto* dialog =
+            qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog || dialog->objectName() != "receiverSelection") {
+            return;
+        }
+        auto* list = dialog->findChild<QListWidget*>("rtlReceivers");
+        if (!list || list->count() != 2) {
+            dialog->reject();
+            return;
+        }
         list->setCurrentRow(1);
-        dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Apply)->click();
+        dialog->findChild<QDialogButtonBox*>()
+            ->button(QDialogButtonBox::Apply)
+            ->click();
     });
     select->click();
-    if(!source->currentText().contains("fixture receiver 2") ||
-       !settings.value("gui/sdr_identity").toStringList().contains("2")) return false;
-    qputenv("RTL_FIXTURE_RECEIVERS","reordered");
+    if (!source->currentText().contains("fixture receiver 2") ||
+        !settings.value("gui/sdr_identity").toStringList().contains("2")) {
+        return false;
+    }
+    qputenv("RTL_FIXTURE_RECEIVERS", "reordered");
     start->click();
     QElapsedTimer timer;
     timer.start();
-    while(!capture->isEnabled() && timer.elapsed()<3000){
+    while (!capture->isEnabled() && timer.elapsed() < 3000) {
         QApplication::processEvents();
         QThread::msleep(10);
     }
-    if(!capture->isEnabled() || select->isEnabled()) return false;
+    if (!capture->isEnabled() || select->isEnabled()) {
+        return false;
+    }
     start->click();
     qunsetenv("RTL_FIXTURE_RECEIVERS");
-    bool asked=false;
-    QTimer::singleShot(0,&window,[&]{
-        auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
-        if(dialog && dialog->objectName()=="receiverSelection"){asked=true;dialog->reject();}
+    bool asked = false;
+    QTimer::singleShot(0, &window, [&] {
+        auto* dialog =
+            qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (dialog && dialog->objectName() == "receiverSelection") {
+            asked = true;
+            dialog->reject();
+        }
     });
     start->click();
-    return asked && start->text()=="Start";
+    return asked && start->text() == "Start";
 }
 
-bool test_capture(Window& window) {
-    auto* run=window.findChild<QPushButton*>("start");
-    auto* capture=window.findChild<QPushButton*>("captureIq");
-    auto* gain=window.findChild<QComboBox*>("rfGain");
-    auto wait=[](auto ready){
+bool test_capture(Window& window)
+{
+    auto* run = window.findChild<QPushButton*>("start");
+    auto* capture = window.findChild<QPushButton*>("captureIq");
+    auto* gain = window.findChild<QComboBox*>("rfGain");
+    auto wait = [](auto ready) {
         QElapsedTimer timer;
         timer.start();
-        while(timer.elapsed()<3000){
+        while (timer.elapsed() < 3000) {
             QApplication::processEvents();
-            if(ready()) return true;
+            if (ready()) {
+                return true;
+            }
             QThread::msleep(10);
         }
         return false;
     };
-    if(!run || !capture || !gain || capture->isEnabled()) return false;
-    const QDir output=QDir::current();
-    auto recordings=[&]{return output.entryList({"dmr-iq-*.cu8"},QDir::Files);};
+    if (!run || !capture || !gain || capture->isEnabled()) {
+        return false;
+    }
+    const QDir output = QDir::current();
+    auto recordings = [&] {
+        return output.entryList({"dmr-iq-*.cu8"}, QDir::Files);
+    };
     run->click();
-    if(!wait([&]{return capture->isEnabled();})) return false;
+    if (!wait([&] {
+            return capture->isEnabled();
+        })) {
+        return false;
+    }
     capture->click();
-    if(gain->isEnabled() || capture->text()!="Stop capture") return false;
-    if(!wait([&]{
-        const auto files=recordings();
-        return files.size()==1 && QFileInfo(output.filePath(files.front())).size()>8192;
-    })) return false;
+    if (gain->isEnabled() || capture->text() != "Stop capture") {
+        return false;
+    }
+    if (!wait([&] {
+            const auto files = recordings();
+            return files.size() == 1 &&
+                   QFileInfo(output.filePath(files.front())).size() > 8192;
+        })) {
+        return false;
+    }
     capture->click();
-    if(!wait([&]{return capture->text()=="Start capture";}) || run->text()!="Stop") return false;
-    const auto first=output.filePath(recordings().front());
-    QFile data(first),sidecar(first+".txt");
-    if(!data.open(QIODevice::ReadOnly) || data.size()%2 || data.read(2)!=QByteArray::fromHex("9080") ||
-       !sidecar.open(QIODevice::ReadOnly)) return false;
-    const auto info=sidecar.readAll();
-    if(!info.contains("format=cu8\n") || !info.contains("sample_rate=300000\n") ||
-       !info.contains("channel_hz=438312500\n") || !info.contains("tuner_offset_hz=96000\n") ||
-       !info.contains("rf_gain_db=19.2\n") || !info.contains("if_gain_db=30\n")) return false;
+    if (!wait([&] {
+            return capture->text() == "Start capture";
+        }) ||
+        run->text() != "Stop") {
+        return false;
+    }
+    const auto first = output.filePath(recordings().front());
+    QFile data(first);
+    QFile sidecar(first + ".txt");
+    if (!data.open(QIODevice::ReadOnly) || data.size() % 2 ||
+        data.read(2) != QByteArray::fromHex("9080") ||
+        !sidecar.open(QIODevice::ReadOnly)) {
+        return false;
+    }
+    const auto info = sidecar.readAll();
+    if (!info.contains("format=cu8\n") ||
+        !info.contains("sample_rate=300000\n") ||
+        !info.contains("channel_hz=438312500\n") ||
+        !info.contains("tuner_offset_hz=96000\n") ||
+        !info.contains("rf_gain_db=19.2\n") ||
+        !info.contains("if_gain_db=30\n")) {
+        return false;
+    }
 
     capture->click();
-    if(!wait([&]{
-        const auto files=recordings();
-        return files.size()==2 && QFileInfo(output.filePath(files.back())).size()>8192;
-    })) return false;
+    if (!wait([&] {
+            const auto files = recordings();
+            return files.size() == 2 &&
+                   QFileInfo(output.filePath(files.back())).size() > 8192;
+        })) {
+        return false;
+    }
     run->click();
-    if(capture->isEnabled() || capture->text()!="Start capture" || recordings().size()!=2) return false;
+    if (capture->isEnabled() || capture->text() != "Start capture" ||
+        recordings().size() != 2) {
+        return false;
+    }
 
     Window replay(first);
-    auto* source=replay.findChild<QComboBox*>("source");
-    auto* state=replay.findChild<QLabel*>("receptionState");
-    return source && source->currentIndex()==2 && state && wait([&]{return state->text()=="End of file";});
+    auto* source = replay.findChild<QComboBox*>("source");
+    auto* state = replay.findChild<QLabel*>("receptionState");
+    return source && source->currentIndex() == 2 && state && wait([&] {
+               return state->text() == "End of file";
+           });
 }
 
-bool run_dialogs(Window& window,bool cancel) {
-    bool entered_reference=false,finished=false;
+bool run_dialogs(Window& window, bool cancel)
+{
+    bool entered_reference = false;
+    bool finished = false;
     QTimer answer;
-    QObject::connect(&answer,&QTimer::timeout,&window,[&]{
-        auto* modal=QApplication::activeModalWidget();
-        if(auto* level=qobject_cast<QInputDialog*>(modal)){
-            entered_reference=true;
+    QObject::connect(&answer, &QTimer::timeout, &window, [&] {
+        auto* modal = QApplication::activeModalWidget();
+        if (auto* level = qobject_cast<QInputDialog*>(modal)) {
+            entered_reference = true;
             level->setDoubleValue(cancel ? -65. : -75.);
             level->accept();
-        } else if(auto* progress=qobject_cast<QProgressDialog*>(modal); progress && cancel) {
-            finished=true;
+        } else if (auto* progress = qobject_cast<QProgressDialog*>(modal);
+                   progress && cancel) {
+            finished = true;
             progress->findChild<QPushButton*>()->click();
-        } else if(auto* result=qobject_cast<QMessageBox*>(modal)){
-            finished=!cancel && result->icon()==QMessageBox::Information;
-            if(!finished) std::fprintf(stderr,"%s\n",qPrintable(result->text()));
+        } else if (auto* result = qobject_cast<QMessageBox*>(modal)) {
+            finished = !cancel && result->icon() == QMessageBox::Information;
+            if (!finished) {
+                std::fprintf(stderr, "%s\n", qPrintable(result->text()));
+            }
             result->accept();
         }
     });
     answer.start(20);
-    auto* button=window.findChild<QAction*>("calibratePower");
-    if(!button || !button->isEnabled()) return false;
+    auto* button = window.findChild<QAction*>("calibratePower");
+    if (!button || !button->isEnabled()) {
+        return false;
+    }
     button->trigger();
     return entered_reference && finished;
 }
 
-bool displays_offset(dmr::Session& session,std::optional<double> expected) {
+bool displays_offset(dmr::Session& session, std::optional<double> expected)
+{
     using namespace std::chrono;
-    const auto end=steady_clock::now()+seconds(3);
+    const auto end = steady_clock::now() + seconds(3);
     do {
-        auto frame=session.snapshot();
-        if(frame && frame->has_spectrum && frame->power_calibration_offset_db==expected) return true;
+        auto frame = session.snapshot();
+        if (frame && frame->has_spectrum &&
+            frame->power_calibration_offset_db == expected) {
+            return true;
+        }
         std::this_thread::sleep_for(milliseconds(20));
-    } while(session.running() && steady_clock::now()<end);
+    } while (session.running() && steady_clock::now() < end);
     return false;
 }
 }
 
-int main(int argc,char** argv) {
+int main(int argc, char** argv)
+{
     QTemporaryDir config;
-    if(!config.isValid()) return 1;
-    qputenv("XDG_CONFIG_HOME",config.path().toUtf8());
-    QApplication app(argc,argv);
-    QSettings settings(ReceiverConfig::configPath(),QSettings::IniFormat);
-    settings.setValue("gui/if_gain_total_db",30);
-    settings.setValue("sdr/sample_rate",300000);
+    if (!config.isValid()) {
+        return 1;
+    }
+    qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+    QApplication app(argc, argv);
+    QSettings settings(ReceiverConfig::config_path(), QSettings::IniFormat);
+    settings.setValue("gui/if_gain_total_db", 30);
+    settings.setValue("sdr/sample_rate", 300000);
     settings.sync();
     Window window(QString{});
     window.show();
-    if(!test_configuration(window,settings)) return 12;
-    if(!run_dialogs(window,true) || !settings.allKeys().filter("power_calibration/").isEmpty())
+    if (!test_configuration(window, settings)) {
+        return 12;
+    }
+    if (!run_dialogs(window, true) ||
+        !settings.allKeys().filter("power_calibration/").isEmpty()) {
         return 1;
-    if(!run_dialogs(window,false)) return 1;
+    }
+    if (!run_dialogs(window, false)) {
+        return 1;
+    }
     settings.sync();
 
     dmr::InputProfile input;
-    input.live=input.cu8=true;
-    input.rate=input.rtl.rate=300000;
-    input.rtl.channel=438312500;
-    input.rtl.if_db=30;
+    input.live = input.cu8 = true;
+    input.rate = input.rtl.rate = 300000;
+    input.rtl.channel = 438312500;
+    input.rtl.if_db = 30;
     settings.beginGroup("power_calibration");
-    for(const auto& key:settings.childKeys())
-        input.power_offsets.emplace(key.toStdString(),settings.value(key).toDouble());
+    for (const auto& key : settings.childKeys()) {
+        input.power_offsets.emplace(key.toStdString(),
+                                    settings.value(key).toDouble());
+    }
     settings.endGroup();
-    const double expected=-75.-20*std::log10(.125);
-    if(input.power_offsets.size()!=1 || std::abs(input.power_offsets.begin()->second-expected)>.2){
-        std::fprintf(stderr,"Unexpected RF sweep result. Saved %zu gains.\n",input.power_offsets.size());
+    const double expected = -75. - 20 * std::log10(.125);
+    if (input.power_offsets.size() != 1 ||
+        std::abs(input.power_offsets.begin()->second - expected) > .2) {
+        std::fprintf(stderr,
+                     "Unexpected RF sweep result. Saved %zu gains.\n",
+                     input.power_offsets.size());
         return 1;
     }
 
-    const auto offset=input.power_offsets.begin()->second;
+    const auto offset = input.power_offsets.begin()->second;
     dmr::Session session;
     session.start(input);
-    if(!displays_offset(session,offset)) return 2;
-    session.if_gain=21;
-    if(!displays_offset(session,{})) return 3;
-    session.if_gain=30;
-    if(!displays_offset(session,offset)) return 4;
-    session.rf_gain=250;
-    if(!displays_offset(session,{})) return 5;
-    session.rf_gain=192;
-    if(!displays_offset(session,offset)) return 6;
-    session.bandwidth=input.bandwidth+500;
-    if(!displays_offset(session,{})) return 7;
-    session.bandwidth=input.bandwidth;
-    if(!displays_offset(session,offset)) return 8;
-    session.frequency=input.rtl.channel+12500;
-    if(!displays_offset(session,{})) return 9;
+    if (!displays_offset(session, offset)) {
+        return 2;
+    }
+    session.if_gain = 21;
+    if (!displays_offset(session, {})) {
+        return 3;
+    }
+    session.if_gain = 30;
+    if (!displays_offset(session, offset)) {
+        return 4;
+    }
+    session.rf_gain = 250;
+    if (!displays_offset(session, {})) {
+        return 5;
+    }
+    session.rf_gain = 192;
+    if (!displays_offset(session, offset)) {
+        return 6;
+    }
+    session.bandwidth = input.bandwidth + 500;
+    if (!displays_offset(session, {})) {
+        return 7;
+    }
+    session.bandwidth = input.bandwidth;
+    if (!displays_offset(session, offset)) {
+        return 8;
+    }
+    session.frequency = input.rtl.channel + 12500;
+    if (!displays_offset(session, {})) {
+        return 9;
+    }
     session.stop();
-    QTemporaryDir captureDir;
-    const auto previous=QDir::currentPath();
-    if(!captureDir.isValid() || !QDir::setCurrent(captureDir.path())) return 10;
-    const bool captured=test_capture(window);
+    QTemporaryDir capture_dir;
+    const auto previous = QDir::currentPath();
+    if (!capture_dir.isValid() || !QDir::setCurrent(capture_dir.path())) {
+        return 10;
+    }
+    const bool captured = test_capture(window);
     QDir::setCurrent(previous);
-    if(!captured) return 11;
-    if(!test_receiver_selection(window,settings)) return 13;
+    if (!captured) {
+        return 11;
+    }
+    if (!test_receiver_selection(window, settings)) {
+        return 13;
+    }
     return 0;
 }

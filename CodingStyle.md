@@ -138,12 +138,20 @@ void update_plot(Plot& plot, const Frame& frame)
   GNU Make recipe line with a literal tab and keep the standard recipe
   prefix. Apply C and C++ formatter settings according to the language.
 
+## Formatting tools
+
+Use the repository's `.clang-format` with clang-format 20 for C and C++.
+Shared C headers declare their language in a clang-format directive.
+`.clang-format-ignore` excludes the fixed DSP coefficient table and the
+imported AMBE interleave table. Python tests use Black with an 80-column
+line length.
+
 ## Repository-wide conversion
 
-1. Establish a clean build and regression baseline. Configure
-   `clang-format` from these rules and check representative C, DSP, and Qt
-   files before applying it repository-wide. Check C-compatible headers
-   explicitly so they retain the C pointer style.
+1. Establish a clean build and regression baseline. Check the formatter
+   on representative C, DSP, and Qt files before applying it
+   repository-wide. Check C-compatible headers explicitly so they
+   retain the C pointer style.
 2. Keep formatting separate from internal renames and code movement.
    Review formatter exceptions for DSP tables, macro definitions, and
    translation strings. Preserve control flow, arithmetic evaluation,

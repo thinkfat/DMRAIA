@@ -1,3 +1,4 @@
+// clang-format Language: C
 #pragma once
 #include <stdint.h>
 #ifdef __cplusplus
@@ -10,12 +11,17 @@ extern "C" {
  * Patterns 8..11 carry embedded data from B..E in the first 16 dibits. */
 typedef struct {
     int64_t sample;
-    int32_t slot, pattern;
+    int32_t slot;
+    int32_t pattern;
     uint8_t dibits[132];
 } dmr_slot_event;
-enum { DMR_VOICE_BOTH = 3 };
-void dmr_voice_select(void *decoder, int slot); /* 0 auto, 1 TS1, 2 TS2, 3 both */
-const dmr_slot_event *dmr_voice_events(void *decoder, int *count); /* until next process */
+enum {
+    DMR_VOICE_BOTH = 3
+};
+void dmr_voice_select(void *decoder,
+                      int slot); /* 0 auto, 1 TS1, 2 TS2, 3 both */
+const dmr_slot_event *dmr_voice_events(void *decoder,
+                                       int *count); /* until next process */
 void *dmr_voice_create(int enable_audio);
 int dmr_voice_has_audio(void *decoder);
 void dmr_voice_destroy(void *decoder);

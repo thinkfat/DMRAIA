@@ -1,12 +1,14 @@
 #pragma once
-#include "modulation.hpp"
+#include "decoder.h"
 #include "iq_capture.hpp"
+#include "modulation.hpp"
 #include "power_calibration.hpp"
 #include "rtl_input.hpp"
-#include "spectrum.hpp"
 #include "slot_state.hpp"
-#include "decoder.h"
+#include "spectrum.hpp"
+
 #include <atomic>
+#include <cstddef>
 #include <deque>
 #include <iosfwd>
 #include <mutex>
@@ -16,96 +18,139 @@ namespace dmr {
 struct PowerCalibration {
     std::optional<double> offset_db;
     RtlGainLevels reference_gain;
-    bool gain_specific() const {return reference_gain.rf_tenths || reference_gain.if_db;}
-    std::optional<double> offset_for(const RtlGainLevels& gain) const {
-        if((reference_gain.rf_tenths && reference_gain.rf_tenths!=gain.rf_tenths) ||
-           (reference_gain.if_db && reference_gain.if_db!=gain.if_db)) return {};
+    bool gain_specific() const
+    {
+        return reference_gain.rf_tenths || reference_gain.if_db;
+    }
+    std::optional<double> offset_for(const RtlGainLevels& gain) const
+    {
+        if ((reference_gain.rf_tenths &&
+             reference_gain.rf_tenths != gain.rf_tenths) ||
+            (reference_gain.if_db && reference_gain.if_db != gain.if_db)) {
+            return {};
+        }
         return offset_db;
     }
 };
 struct PlotScale {
-    static constexpr int default_update_interval_ms=80;
-    int noise_floor=-110;
-    int deviation_hz=4000;
-    int histogram_max=50;
-    std::size_t eye_traces=Modulation::default_eye_traces;
+    static constexpr int default_update_interval_ms = 80;
+    int noise_floor = -110;
+    int deviation_hz = 4000;
+    int histogram_max = 50;
+    std::size_t eye_traces = Modulation::default_eye_traces;
     PowerCalibration calibration;
     SpectrumConfig spectrum;
-    int update_interval_ms=default_update_interval_ms;
+    int update_interval_ms = default_update_interval_ms;
 };
 struct InputProfile {
     PlotScale scale;
-    bool live=false,cu8=false;
+    bool live = false;
+    bool cu8 = false;
     std::string file;
-    int rate=64000, bandwidth=12000;
+    int rate = 64000;
+    int bandwidth = 12000;
     RtlSettings rtl;
     RtlGainLevels recorded_gain;
     PowerOffsets power_offsets;
 };
 struct DisplayFrame {
-    uint64_t samples=0,elapsed_samples=0,bursts=0;
-    bool measuring=false,locked=false,has_spectrum=false;
-    double channel_dbfs=0,correlation=0;
+    uint64_t samples = 0;
+    uint64_t elapsed_samples = 0;
+    uint64_t bursts = 0;
+    bool measuring = false;
+    bool locked = false;
+    bool has_spectrum = false;
+    double channel_dbfs = 0;
+    double correlation = 0;
     std::optional<double> snr;
     std::optional<double> power_calibration_offset_db;
     std::string pattern;
     ModulationReading modulation;
-    double plot_center_hz=0;
-    std::array<SlotRow,2> lanes{};
-    std::array<unsigned,160> histogram{};
-    std::vector<uint32_t> eye_pixels,water_pixels;
+    double plot_center_hz = 0;
+    std::array<SlotRow, 2> lanes{};
+    std::array<unsigned, 160> histogram{};
+    std::vector<uint32_t> eye_pixels;
+    std::vector<uint32_t> water_pixels;
     std::vector<Spectrum::PowerView> water_power;
-    size_t water_rows=0;
+    std::size_t water_rows = 0;
     std::vector<float> spectrum;
     std::optional<BandMetrics> bands;
 };
-enum class CapturePhase { idle, starting, recording, stopping, saved, failed };
+enum class CapturePhase {
+    idle,
+    starting,
+    recording,
+    stopping,
+    saved,
+    failed
+};
 struct CaptureStatus {
     CapturePhase phase;
-    std::string file,error;
-    bool busy() const {
-        return phase==CapturePhase::starting || phase==CapturePhase::recording || phase==CapturePhase::stopping;
+    std::string file;
+    std::string error;
+    bool busy() const
+    {
+        return phase == CapturePhase::starting ||
+               phase == CapturePhase::recording ||
+               phase == CapturePhase::stopping;
     }
 };
 class Session {
 public:
-    static constexpr int both_downmix=4;
+    static constexpr int both_downmix = 4;
     // Written by UI, consumed on DSP block boundaries.
-    std::atomic<int> selection{2},threshold{-75};
-    std::atomic<bool> centered{true},tracking{false};
-    std::atomic<int> bandwidth{12000},rf_gain{190},if_gain{2};
+    std::atomic<int> selection{2};
+    std::atomic<int> threshold{-75};
+    std::atomic<bool> centered{true};
+    std::atomic<bool> tracking{false};
+    std::atomic<int> bandwidth{12000};
+    std::atomic<int> rf_gain{190};
+    std::atomic<int> if_gain{2};
     std::atomic<uint32_t> frequency{0};
     std::atomic<bool> audio_available{false};
     void start(InputProfile profile);
     void stop();
-    ~Session() {stop();}
+    ~Session()
+    {
+        stop();
+    }
     std::shared_ptr<const DisplayFrame> snapshot();
     std::shared_ptr<const RtlGains> tuner_gains();
     std::string state();
     bool start_capture(std::string file);
     void stop_capture();
     CaptureStatus capture_status();
-    bool running() const {return active.load();}
-    static int audio_channels(int mode) {return mode==DMR_VOICE_BOTH || mode==both_downmix ? 2 : 1;}
+    bool running() const
+    {
+        return active.load();
+    }
+    static int audio_channels(int mode)
+    {
+        return mode == DMR_VOICE_BOTH || mode == both_downmix ? 2 : 1;
+    }
     // Count and return value are frames; stereo frames are interleaved.
-    size_t take_audio(int16_t* buffer,size_t count,int channels=1);
+    std::size_t
+    take_audio(int16_t* buffer, std::size_t count, int channels = 1);
     void clear_audio();
+
 private:
     void run(const InputProfile&);
-    bool receive(const InputProfile&,RtlInput*,std::ifstream&);
-    void open_capture(const RtlSettings&,int bandwidth,const RtlGainLevels&);
+    bool receive(const InputProfile&, RtlInput*, std::ifstream&);
+    void open_capture(const RtlSettings&, int bandwidth, const RtlGainLevels&);
     void finish_capture();
     void fail_capture(const std::exception&);
     std::thread worker;
-    std::atomic<bool> stopping{false},active{false};
+    std::atomic<bool> stopping{false};
+    std::atomic<bool> active{false};
     std::mutex mx;
     std::deque<int16_t> audio;
-    int queued_slot=2;
+    int queued_slot = 2;
     std::shared_ptr<const DisplayFrame> frame;
     std::shared_ptr<const RtlGains> gains;
-    std::string message="Ready";
+    std::string message = "Ready";
     std::atomic<CapturePhase> capture_phase{CapturePhase::idle};
-    std::string capture_path,capture_error;
+    std::string capture_path;
+    std::string capture_error;
     std::unique_ptr<IqCapture> capture; // Receiver thread only.
 };
 }

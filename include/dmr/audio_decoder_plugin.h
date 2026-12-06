@@ -1,3 +1,4 @@
+// clang-format Language: C
 #ifndef DMR_AUDIO_DECODER_PLUGIN_H
 #define DMR_AUDIO_DECODER_PLUGIN_H
 
