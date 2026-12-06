@@ -45,6 +45,9 @@ int main(int argc,char** argv) {
     }
     if(argc!=3 && argc!=4) return 2;
     dmr::InputProfile p;p.file=argv[1];
+    p.scale.update_interval_ms=125;
+    constexpr uint64_t final_sample=949379;
+    const uint64_t update_interval=uint64_t(p.scale.update_interval_ms)*48000/1000;
     if(argc==4){
         p.rate=std::stoi(argv[3]);
         p.cu8=true;
@@ -74,7 +77,13 @@ int main(int argc,char** argv) {
         if(!held && frame && frame->samples>=180000){
             held=frame;previous_water=frame->water_pixels;
         }
-        if(frame && pos!=frame->samples){pos=frame->samples;++updates;}
+        if(frame && pos!=frame->samples){
+            // The final snapshot is published even when the interval has not elapsed.
+            if(frame->samples!=final_sample)
+                require(frame->samples-pos>=update_interval,"Display updated before the configured interval");
+            pos=frame->samples;
+            ++updates;
+        }
         std::this_thread::sleep_for(10ms);
     }
     for(;;){int16_t block[1024];size_t n=session.take_audio(block,1024);
@@ -83,8 +92,8 @@ int main(int argc,char** argv) {
     }
     auto end=session.snapshot();
     require(session.state()=="End of file" && end,"Replay did not finish");
-    require(delayed_gui_checked && updates>120 && end->water_rows==231 && end->water_pixels.size()==231*512 && end->eye_pixels.size()==480*300,"Display updates");
-    require(end->samples==949379 && end->bursts==84,"Timing or voice");
+    require(delayed_gui_checked && updates>95 && end->water_rows==231 && end->water_pixels.size()==231*512 && end->eye_pixels.size()==480*300,"Display updates");
+    require(end->samples==final_sample && end->bursts==84,"Timing or voice");
     require(end->lanes[1].source==2636678 && end->lanes[1].tg==9 && !end->lanes[0].tg,"Last heard");
     std::ifstream reference(argv[2],std::ios::binary|std::ios::ate);
     require(reference && reference.tellg()==std::streamoff(44+2*pcm.size()),"PCM length");

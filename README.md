@@ -267,6 +267,7 @@ tuner_offset_hz=96000
 frequency_correction_ppm=0
 
 [display]
+update_interval_ms=80
 noise_floor_dbfs_hz=-110
 spectrum_bins=4096
 spectrum_window=hann
@@ -276,6 +277,13 @@ eye_trace_count=200
 ```
 
 The tuner offset keeps receiver DC away from the channel. Frequency correction is a signed integer in ppm and applies to the SDR hardware during live reception. Channel-filtered files always use 64 kS/s.
+
+`update_interval_ms` controls how often the spectrum, waterfall, 4FSK eye,
+histogram, and their live readings refresh. It accepts integers from 20
+to 1000 ms and defaults to 80 ms (about 12.5 updates per second). Higher
+values reduce display work. Updates align with DSP block boundaries.
+Restart the GUI after changing this setting. The FFT and waterfall row
+cadence, decoding, and audio playback are independent of this setting.
 
 `spectrum_bins` sets the FFT size shared by the GUI spectrum and waterfall.
 It accepts powers of two from 512 to 16,384. The FFT bin spacing is
@@ -506,7 +514,7 @@ GUI live reception and replay use the same parallel pipeline. The USB reader run
 | `dmr-voice` | Decode voice, maintain slot state and deliver PCM. |
 | `dmr-plots` | Prepare histogram and eye density, and render the waterfall and eye pixel buffers. |
 
-DSP stages consume blocks in reception order. Each handoff queues up to four waiting blocks and applies backpressure when full. Approximately every 80 ms of signal time, measurements from the same block are assembled into a display job with the complete waterfall history. The plot worker keeps at most one waiting job, replacing it with a newer one if needed. Qt paints the axes, curves and immutable image buffers from the latest completed snapshot. At EOF the stages drain and the final snapshot is published. Use `top -H -p "$(pidof -s dmr_analyzer)"` to see per-thread CPU usage.
+DSP stages consume blocks in reception order. Each handoff queues up to four waiting blocks and applies backpressure when full. At the configured display interval (80 ms of signal time by default), measurements from the same block are assembled into a display job with the complete waterfall history. The plot worker keeps at most one waiting job, replacing it with a newer one if needed. Qt paints the axes, curves and immutable image buffers from the latest completed snapshot. At EOF the stages drain and the final snapshot is published. Use `top -H -p "$(pidof -s dmr_analyzer)"` to see per-thread CPU usage.
 
 ## Tests and reference data
 

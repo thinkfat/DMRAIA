@@ -42,6 +42,7 @@ int main(int argc,char** argv) {
     settings.setValue("gui/threshold_dbfs",-42);
     settings.setValue("display/spectrum_bins",8192);
     settings.setValue("display/spectrum_window","blackman");
+    settings.setValue("display/update_interval_ms",100);
     settings.sync();
     auto edited=ReceiverConfig::load();
     if(edited.rate!=1024000 || edited.offset!=100000 || edited.ppm!=-17)return 1;

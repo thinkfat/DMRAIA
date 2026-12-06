@@ -360,6 +360,7 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
     Spectrum spec(raw,-75,p.scale.noise_floor,true,p.scale.spectrum);
     IQResampler rc,rw;
     std::vector<IQ> c48,w48;
+    const uint64_t update_interval=uint64_t(p.scale.update_interval_ms)*Spectrum::rate/1000;
     uint64_t samples=0,published=0;
     DspStage<IqBlock> channel("dmr-channel",[&](IqBlock in){
         const size_t count=in.channel.size()/2;
@@ -375,7 +376,7 @@ bool Session::receive(const InputProfile& p,RtlInput* rtl,std::ifstream& file) {
         frontend.process(in.channel.data(),count,block);
         samples+=block.hz.size();
         std::unique_ptr<PlotJob> job;
-        if(in.final || samples-published>=3840){
+        if(in.final || samples-published>=update_interval){
             job=std::make_unique<PlotJob>();
             job->frame=std::make_shared<DisplayFrame>();
             job->center=centered;

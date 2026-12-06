@@ -24,12 +24,14 @@ struct PowerCalibration {
     }
 };
 struct PlotScale {
+    static constexpr int default_update_interval_ms=80;
     int noise_floor=-110;
     int deviation_hz=4000;
     int histogram_max=50;
     std::size_t eye_traces=Modulation::default_eye_traces;
     PowerCalibration calibration;
     SpectrumConfig spectrum;
+    int update_interval_ms=default_update_interval_ms;
 };
 struct InputProfile {
     PlotScale scale;

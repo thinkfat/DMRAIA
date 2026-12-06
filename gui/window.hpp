@@ -81,7 +81,8 @@ class Window : public QWidget {
                                displaySetting("deviation_half_range_hz",4000,1,100000),
                                displaySetting("histogram_max_count",50,1,1000000),
                                std::size_t(displaySetting("eye_trace_count",dmr::Modulation::default_eye_traces,1,2000)),
-                               powerCalibration(),spectrumSettings()};
+                               powerCalibration(),spectrumSettings(),
+                               displaySetting("update_interval_ms",dmr::PlotScale::default_update_interval_ms,20,1000)};
     Plots* plots=new Plots(scale);
     QComboBox *source=new QComboBox,*slot=new QComboBox;
     QLineEdit* path=new QLineEdit;
@@ -598,7 +599,8 @@ public:
         connect(track,&QCheckBox::toggled,this,[this](bool v){session.tracking=v;});
         connect(sound,&QCheckBox::toggled,this,&Window::reopen_audio);
         connect(&pump,&QTimer::timeout,this,[this]{audio.pump(session);});pump.start(10);
-        connect(&refresh,&QTimer::timeout,this,[this]{display();});refresh.start(80);
+        connect(&refresh,&QTimer::timeout,this,[this]{display();});
+        refresh.start(scale.update_interval_ms);
         bind("source",source,"currentIndex",&QComboBox::currentIndexChanged);
         bind("file",path,"text",&QLineEdit::textChanged);
         bind("device_index",index,"value",&QSpinBox::valueChanged);
