@@ -106,7 +106,11 @@ computes power as `I² + Q²`. A 3:4 polyphase resampler converts both real
 streams to 48 kS/s. The frequency stream passes through a 101-tap
 root-raised-cosine matched filter with roll-off 0.2. The power stream
 is delayed by 50 samples to match the filter's group delay. The CLI
-option `--rrc-bypass` skips the matched filter and that power delay.
+option `--rrc-bypass` and **Reception → Bypass RRC filter** in the GUI
+skip the matched filter and that power delay. During live reception the
+GUI applies the change at a channel block boundary. Symbol measurements
+and burst decoding reacquire sync on the new path. Both IQ capture points
+are upstream of the switch. Set the option before starting a replay.
 
 [Analyzer](native/analyzer.cpp) groups the aligned inputs in
 ten-sample frames at the nominal DMR symbol rate. Its RF gate uses
@@ -128,8 +132,8 @@ pauses.
 ## Burst events, slot state, and audio
 
 [The burst decoder](native/voice/decoder.cpp) receives the continuous
-48 kS/s matched-filter frequency stream. It keeps its own sync search,
-burst timing, symbol slicer and slot assignment. The measurement
+48 kS/s frequency stream from the selected RRC path. It keeps its own
+sync search, burst timing, symbol slicer and slot assignment. The measurement
 analyzer's verified symbols and RF gate are separate from this decoder.
 The decoder produces timestamped events on the 48 kS/s clock.
 [SlotState](src/slot_state.cpp) consumes these events to track call

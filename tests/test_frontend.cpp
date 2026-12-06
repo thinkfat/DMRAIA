@@ -9,8 +9,9 @@ int main()
     std::vector<float> iq(8000);
     for (unsigned n = 0; n < 4000; ++n) {
         double angle = n * 2 * 3.141592653589793 * 2000 / 64000;
-        iq[2 * n] = std::cos(angle);
-        iq[2 * n + 1] = std::sin(angle);
+        const double amplitude = n < 2000 ? .5 + n / 4000. : 1.;
+        iq[2 * n] = amplitude * std::cos(angle);
+        iq[2 * n + 1] = amplitude * std::sin(angle);
     }
     dmr::ChannelFrontend matched;
     dmr::ChannelFrontend raw(false);
@@ -38,5 +39,22 @@ int main()
     }
     if (pos != a.hz.size()) {
         throw std::runtime_error("Dropped output");
+    }
+    dmr::ChannelFrontend switching(false);
+    pos = 0;
+    for (unsigned n = 0; n < 4000; n += 125) {
+        const bool filtered = (n / 125) % 2;
+        const auto& expected = filtered ? a : b;
+        switching.set_matched_filter(filtered);
+        switching.process(&iq[2 * n], 125, c);
+        for (std::size_t k = 0; k < c.hz.size(); ++k, ++pos) {
+            if (c.hz[k] != expected.hz[pos] ||
+                c.power[k] != expected.power[pos]) {
+                throw std::runtime_error("Live RRC switch");
+            }
+        }
+    }
+    if (pos != a.hz.size()) {
+        throw std::runtime_error("RRC switch dropped output");
     }
 }

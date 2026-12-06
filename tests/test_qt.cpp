@@ -83,8 +83,10 @@ int main(int argc, char** argv)
     auto* source = window.findChild<QComboBox*>("source");
     auto* device = window.findChild<QToolButton*>("selectReceiver");
     auto* button = window.findChild<QPushButton*>("start");
+    auto* rrc_bypass = window.findChild<QAction*>("rrcBypass");
     if (!device || source->isEnabled() || device->isEnabled() ||
-        button->text() != "Stop") {
+        button->text() != "Stop" || !rrc_bypass || rrc_bypass->isChecked() ||
+        rrc_bypass->isEnabled()) {
         return 1;
     }
     if (!tone || !upper_tone || !asymmetry || !sync || !elapsed || !snr ||
@@ -94,7 +96,8 @@ int main(int argc, char** argv)
         return 1;
     }
     button->click();
-    if (!source->isEnabled() || button->text() != "Start") {
+    if (!source->isEnabled() || button->text() != "Start" ||
+        !rrc_bypass->isEnabled()) {
         return 1;
     }
     button->click();
@@ -267,22 +270,27 @@ int main(int argc, char** argv)
                 return 1;
             }
             const QSize saved_size = window.size();
+            rrc_bypass->trigger();
             window.close();
             Window restored(QString{});
             restored.show();
             app.processEvents();
             auto* start = restored.findChild<QPushButton*>("start");
+            auto* restored_bypass = restored.findChild<QAction*>("rrcBypass");
             if (restored.size() != saved_size ||
                 restored.findChild<QComboBox*>("timeslot")->currentIndex() !=
                     1 ||
                 restored.findChild<QLineEdit*>("inputFile")->text() !=
                     QString::fromLocal8Bit(argv[1]) ||
-                !start || !start->hasFocus()) {
+                !start || !start->hasFocus() || !restored_bypass ||
+                !restored_bypass->isChecked() ||
+                !restored_bypass->isEnabled()) {
                 return 1;
             }
             QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
             QApplication::sendEvent(QApplication::focusWidget(), &enter);
-            return start->text() == "Stop" ? 0 : 1;
+            return start->text() == "Stop" && !restored_bypass->isEnabled() ? 0
+                                                                            : 1;
         }
     }
     std::fprintf(stderr, "Qt replay: %s\n", qPrintable(state->text()));

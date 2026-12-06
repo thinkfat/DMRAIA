@@ -55,6 +55,7 @@ class Window : public QWidget {
     QAction* receiver_action = nullptr;
     QAction* run_action = nullptr;
     QAction* capture_action = nullptr;
+    QAction* rrc_bypass_action = nullptr;
     QMenu* capture_formats = nullptr;
     dmr::IqCaptureFormat capture_format = dmr::IqCaptureFormat::raw;
     QAction* calibrate_action = nullptr;
@@ -390,6 +391,7 @@ class Window : public QWidget {
         freq->setEnabled(live() && !capture.busy());
         open_action->setEnabled(!running);
         receiver_action->setEnabled(!running);
+        rrc_bypass_action->setEnabled(!running || live());
         calibrate_action->setEnabled(live() && !running);
         gain_controls(running);
         if (capture.busy()) {
@@ -475,6 +477,7 @@ class Window : public QWidget {
         p.scale = scale;
         p.live = live();
         p.cu8 = live() || source->currentIndex() == 2;
+        p.rrc_bypass = rrc_bypass_action->isChecked();
         p.file = path->text().toStdString();
         p.rate = 64000;
         const auto meta =
@@ -659,6 +662,14 @@ class Window : public QWidget {
                 choose_receiver(false);
             });
         reception->addSeparator();
+        rrc_bypass_action = reception->addAction(tr("Bypass RRC filter"));
+        rrc_bypass_action->setObjectName("rrcBypass");
+        rrc_bypass_action->setCheckable(true);
+        connect(
+            rrc_bypass_action, &QAction::toggled, this, [this](bool bypass) {
+                session.rrc_bypass = bypass;
+            });
+        bind("rrc_bypass", rrc_bypass_action, "checked", &QAction::toggled);
         auto* track = reception->addAction(tr("Track decision levels"));
         track->setCheckable(true);
         connect(track, &QAction::toggled, this, [this](bool enabled) {

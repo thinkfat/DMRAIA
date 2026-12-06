@@ -124,6 +124,11 @@ when it is unique and asks you to choose again if that receiver is unavailable.
 The timeslot selector and the Start and Capture buttons remain in the main window.
 Use **View → Center eye diagram and histogram** to change the plot reference
 and **Reception → Track decision levels** to toggle decision-level tracking.
+Use **Reception → Bypass RRC filter** to skip the receive matched filter and
+its associated power delay. The filter is enabled by default. You can change
+it during live reception or before starting a replay. When switching live,
+the measurement and audio decoders reacquire sync. Reception and any active
+IQ capture continue.
 
 The file picker uses the capture's `.txt` sidecar, when present, to select
 the IQ format and profile. Raw replay uses the recorded rate and tuner

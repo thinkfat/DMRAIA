@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
+#include <utility>
 
 namespace dmr {
 void ChannelFrontend::process(const float* iq,
@@ -39,15 +40,17 @@ void ChannelFrontend::process(const float* iq,
             until_output = phase / 3;
             phase %= 3;
             out.fm48.push_back(h);
+            // Keep both histories current so switching paths needs no warmup.
+            history[rrc_write] = history[rrc_write + 101] = h;
+            rrc_write = (rrc_write + 1) % 101;
+            const float delayed_power = std::exchange(delay[delay_write], p);
+            delay_write = (delay_write + 1) % 50;
             if (matched) {
-                history[rrc_write] = history[rrc_write + 101] = h;
-                rrc_write = (rrc_write + 1) % 101;
                 h = std::inner_product(history.begin() + rrc_write,
                                        history.begin() + rrc_write + 101,
                                        rrc_taps,
                                        0.f);
-                std::swap(p, delay[delay_write]);
-                delay_write = (delay_write + 1) % 50;
+                p = delayed_power;
             }
             out.hz.push_back(h);
             out.power.push_back(p);

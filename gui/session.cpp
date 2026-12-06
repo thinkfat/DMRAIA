@@ -152,6 +152,7 @@ void Session::start(InputProfile p)
         message = "Starting reception";
     }
     bandwidth = p.bandwidth;
+    rrc_bypass = p.rrc_bypass;
     rf_gain = p.rtl.gain_tenths;
     if_gain = p.rtl.if_db.value_or(2);
     frequency = p.rtl.channel;
@@ -373,10 +374,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         std::vector<float> power;
         std::unique_ptr<PlotJob> display;
         int threshold;
+        bool reset_timing;
     };
     struct VoiceInput {
         std::vector<float> hz;
         std::unique_ptr<PlotJob> display;
+        bool reset_timing;
     };
     auto start = std::chrono::steady_clock::now();
     PlotWorker plots([this](std::shared_ptr<DisplayFrame> f) {
@@ -388,6 +391,11 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     std::array<int16_t, 2 * 685> pcm{};
     int previous_slot = -1;
     DspStage<VoiceInput> decoder("dmr-voice", [&](VoiceInput in) {
+        if (in.reset_timing) {
+            dmr_voice_resync(voice.get());
+            slots = SlotState{};
+            clear_audio();
+        }
         int slot = selection;
         if (slot != previous_slot) {
             dmr_voice_select(voice.get(),
@@ -442,13 +450,29 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     Analyzer timing;
     Output out;
     Modulation modulation(p.scale.eye_traces);
-    int previous_threshold = 0;
+    std::optional<int> previous_threshold;
     bool previous_track = false;
     bool previous_measuring = false;
     uint64_t elapsed_start = 0;
     uint64_t elapsed_samples = 0;
     std::optional<double> last_snr;
     DspStage<SymbolInput> symbols("dmr-timing", [&](SymbolInput in) {
+        if (in.reset_timing) {
+            timing = Analyzer{};
+            modulation = Modulation(p.scale.eye_traces);
+            history = {};
+            offset_sum = 0;
+            inner_sum = 0;
+            tone_sum = {};
+            fit_count = 0;
+            fit_pos = 0;
+            tone_count = 0;
+            previous_threshold.reset();
+            previous_track = false;
+            previous_measuring = false;
+            elapsed_samples = 0;
+            last_snr.reset();
+        }
         if (in.threshold != previous_threshold) {
             timing.set_threshold(in.threshold);
             previous_threshold = in.threshold;
@@ -524,10 +548,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             }
             in.display->modulation = modulation;
         }
-        decoder.push({std::move(in.hz), std::move(in.display)});
+        decoder.push(
+            {std::move(in.hz), std::move(in.display), in.reset_timing});
     });
 
-    ChannelFrontend frontend;
+    bool bypass = rrc_bypass;
+    ChannelFrontend frontend(!bypass);
     ChannelBlock block;
     Spectrum spec(raw, -75, p.scale.noise_floor, true, p.scale.spectrum);
     IQResampler rc;
@@ -552,10 +578,17 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             rw.process(in.wide.data(), count, w48);
         }
         spec.process(raw ? w48.data() : c48.data(), c48.data(), c48.size());
+        const bool next_bypass = rrc_bypass;
+        const bool timing_changed = count && next_bypass != bypass;
+        if (timing_changed) {
+            bypass = next_bypass;
+            frontend.set_matched_filter(!bypass);
+        }
         frontend.process(in.channel.data(), count, block);
         samples += block.hz.size();
         std::unique_ptr<PlotJob> job;
-        if (in.final || samples - published >= update_interval) {
+        if (in.final || timing_changed ||
+            samples - published >= update_interval) {
             job = std::make_unique<PlotJob>();
             job->frame = std::make_shared<DisplayFrame>();
             job->center = centered;
@@ -579,7 +612,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         symbols.push({std::move(block.hz),
                       std::move(block.power),
                       std::move(job),
-                      in.threshold});
+                      in.threshold,
+                      timing_changed});
     });
     std::vector<float> iq(8192);
     std::array<unsigned char, 8192> bytes{};

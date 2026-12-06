@@ -17,6 +17,10 @@ public:
         : matched(matched_filter)
     {
     }
+    void set_matched_filter(bool enabled)
+    {
+        matched = enabled;
+    }
     void
     process(const float* interleaved, std::size_t pairs, ChannelBlock& out);
 

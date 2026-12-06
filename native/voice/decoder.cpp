@@ -48,10 +48,11 @@ class Decoder {
     std::array<Voice, 3> voices{}; // unknown, TS1, TS2
     dmr::AudioDecoder audio_decoder{voices.size()};
     Index now = -1;
+    Index stream_start = 0;
     Index grid_start = -1;
     int grid_slot = 0;
     int auto_lane = -1;
-    uint32_t history[10]{};
+    std::array<uint32_t, 10> history{};
     std::array<uint32_t, 8> signs{};
     Fit candidate;
     Fit pending;
@@ -66,7 +67,7 @@ class Decoder {
     // CACHs can use the slot parity projected from a recent confirmed anchor.
     int cach(Index start, const Fit& f) const
     {
-        if (start < 660 || now - (start - 660) >= 4096) {
+        if (start - stream_start < 660 || now - (start - 660) >= 4096) {
             return 0;
         }
         constexpr int positions[] = {0, 4, 8, 12, 14, 18, 22};
@@ -126,7 +127,7 @@ class Decoder {
         // Screen polarity separately at each of the ten sampling phases.
         // Fit centre and deviation before accepting the correlation peak.
         Index start = now - sync_span;
-        if (start < 54 * symbol) {
+        if (start - stream_start < 54 * symbol) {
             return;
         }
         for (int pattern = 0; pattern < 8; ++pattern) {
@@ -285,6 +286,24 @@ public:
             }
         }
     }
+    void resync()
+    {
+        stream_start = now + 1;
+        grid_start = -1;
+        grid_slot = 0;
+        auto_lane = -1;
+        history.fill(0);
+        candidate = {};
+        pending = {};
+        pending_slot = 0;
+        voices = {};
+        events.clear();
+        if (audio_decoder) {
+            for (std::size_t lane = 0; lane < voices.size(); ++lane) {
+                audio_decoder.reset(lane);
+            }
+        }
+    }
     int process(const float* input, int count, int16_t* out)
     {
         events.clear();
@@ -364,6 +383,10 @@ int dmr_voice_has_audio(void* p)
 void dmr_voice_destroy(void* p)
 {
     delete static_cast<Decoder*>(p);
+}
+void dmr_voice_resync(void* p)
+{
+    static_cast<Decoder*>(p)->resync();
 }
 int dmr_voice_process(void* p, const float* hz, int count, int16_t* out)
 {

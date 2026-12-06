@@ -117,6 +117,26 @@ void test_talker_alias_voice_stream()
     const auto rows = state.snapshot(hz.size());
     check(rows[0].talker_alias.empty());
     check(rows[1].source == 2636678 && rows[1].talker_alias == u8"DL1AB Ä");
+
+    const std::vector<dmr_slot_event> expected(events, events + count);
+    const auto bursts = dmr_voice_bursts(voice.get());
+    // Switch after a voice sync has been accepted but before its burst ends.
+    constexpr int prefix = 803;
+    dmr_voice_process(voice.get(), hz.data(), prefix, nullptr);
+    dmr_voice_resync(voice.get());
+    check(dmr_voice_bursts(voice.get()) == bursts);
+    dmr_voice_process(voice.get(), hz.data(), int(hz.size()), nullptr);
+    events = dmr_voice_events(voice.get(), &count);
+    check(std::size_t(count) == expected.size());
+    for (int i = 0; i < count; ++i) {
+        check(events[i].sample ==
+                  expected[i].sample + int64_t(hz.size()) + prefix &&
+              events[i].slot == expected[i].slot &&
+              events[i].pattern == expected[i].pattern &&
+              std::equal(events[i].dibits,
+                         events[i].dibits + 132,
+                         expected[i].dibits));
+    }
 }
 int main()
 {

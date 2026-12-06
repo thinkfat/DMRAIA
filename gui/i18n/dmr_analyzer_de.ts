@@ -569,6 +569,10 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <translation>Eye und Histogramm zentrieren</translation>
         </message>
         <message>
+            <source>Bypass RRC filter</source>
+            <translation>RRC-Filter umgehen</translation>
+        </message>
+        <message>
             <source>Track decision levels</source>
             <translation>Entscheidungspegel nachführen</translation>
         </message>
