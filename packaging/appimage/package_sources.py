@@ -64,8 +64,15 @@ def source_files(name, version):
             continue
         url, filename, *_ = shlex.split(line)
         parsed = urlparse(url)
+        # GitHub's Ubuntu runners use a local list of official Ubuntu mirrors.
+        # APT prints the mirror-list URI without selecting a download host.
+        runner_pool = "/etc/apt/apt-mirrors.txt/pool/"
+        if parsed.scheme == "mirror+file" and parsed.path.startswith(runner_pool):
+            pool_path = parsed.path.removeprefix(runner_pool)
+            url = f"https://archive.ubuntu.com/ubuntu/pool/{pool_path}"
+            parsed = urlparse(url)
         if parsed.scheme not in {"http", "https"}:
-            raise ValueError(f"Expected a network URL for {filename}")
+            raise ValueError(f"Expected a public source URL for {filename}: {url}")
         if parsed.hostname in {"archive.ubuntu.com", "security.ubuntu.com",
                                "ports.ubuntu.com"}:
             url = parsed._replace(scheme="https").geturl()
