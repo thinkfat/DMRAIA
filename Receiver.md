@@ -93,7 +93,10 @@ rows are about 85.33 ms apart.
 Integrated channel power covers the central 12.5 kHz. The wide path
 also supplies occupied bandwidth, adjacent-channel power, and a noise
 density estimate from frequency regions outside those adjacent
-channels. The GUI uses a matching calibration offset to present power
+channels. The GUI smooths the numbers below the spectrum over active FFT
+updates with a two-second exponential time constant. It publishes these
+readings at up to four updates per second and holds them when the FFT
+gate is closed. The GUI uses a matching calibration offset to present power
 in dBm and density in dBm/Hz. The underlying trigger and DSP still use
 the digital IQ scale. See [Spectrum and RF power](README.md#spectrum-and-rf-power)
 and [Power calibration](README.md#power-calibration) for measurement definitions.

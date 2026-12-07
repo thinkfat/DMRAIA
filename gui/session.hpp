@@ -62,6 +62,10 @@ struct MeasurementReadings {
     std::optional<double> voice_ber;
     ModulationReading modulation;
 };
+struct SpectrumReadings {
+    double channel_dbfs;
+    std::optional<BandMetrics> bands;
+};
 struct DisplayFrame {
     uint64_t samples = 0;
     uint64_t elapsed_samples = 0;
@@ -69,7 +73,7 @@ struct DisplayFrame {
     bool measuring = false;
     bool locked = false;
     bool has_spectrum = false;
-    double channel_dbfs = 0;
+    std::optional<SpectrumReadings> spectrum_readings;
     std::optional<double> power_calibration_offset_db;
     std::string pattern;
     MeasurementReadings measurements;
@@ -82,7 +86,6 @@ struct DisplayFrame {
     std::vector<Spectrum::PowerView> water_power;
     std::size_t water_rows = 0;
     std::vector<float> spectrum;
-    std::optional<BandMetrics> bands;
 };
 enum class CapturePhase {
     idle,

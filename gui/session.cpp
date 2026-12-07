@@ -32,6 +32,34 @@ void smooth_signal(std::optional<double>& average, double value, double weight)
     }
 }
 
+void smooth_spectrum(SpectrumReadings& average,
+                     const Spectrum& spectrum,
+                     double weight)
+{
+    const auto smooth = [weight](double& previous, double value) {
+        if (std::isfinite(value)) {
+            previous = std::isfinite(previous)
+                           ? previous + weight * (value - previous)
+                           : value;
+        }
+    };
+    smooth(average.channel_dbfs, spectrum.channel_dbfs);
+    if (!spectrum.metrics) {
+        return;
+    }
+    if (!average.bands) {
+        average.bands = spectrum.metrics;
+        return;
+    }
+    auto& bands = *average.bands;
+    const auto& next = *spectrum.metrics;
+    smooth(bands.obw, next.obw);
+    smooth(bands.lower_acp, next.lower_acp);
+    smooth(bands.upper_acp, next.upper_acp);
+    smooth(bands.out_of_channel, next.out_of_channel);
+    bands.floor_limited = next.floor_limited;
+}
+
 void smooth_fit(ModulationReading& average,
                 const ModulationReading& fit,
                 double weight)
@@ -649,6 +677,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         uint64_t(p.scale.update_interval_ms) * Spectrum::rate / 1000;
     uint64_t samples = 0;
     uint64_t published = 0;
+    uint64_t spectrum_readings_updated = 0;
+    std::optional<SpectrumReadings> spectrum_average;
+    std::optional<SpectrumReadings> spectrum_displayed;
     DspStage<IqBlock> channel("dmr-channel", [&](IqBlock in) {
         const std::size_t count = in.channel.size() / 2;
         if (in.reset_spectrum) {
@@ -656,12 +687,15 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 Spectrum(raw, -75, p.scale.noise_floor, true, p.scale.spectrum);
             rc = IQResampler{};
             rw = IQResampler{};
+            spectrum_average.reset();
+            spectrum_displayed.reset();
         }
         spec.set_threshold(in.threshold);
         rc.process(in.channel.data(), count, c48);
         if (raw) {
             rw.process(in.wide.data(), count, w48);
         }
+        const auto previous_readings = spec.active / 2;
         spec.process(raw ? w48.data() : c48.data(), c48.data(), c48.size());
         const auto next_filter = receive_filter.load();
         const bool timing_changed = count && next_filter != filter;
@@ -671,6 +705,23 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         frontend.process(in.channel.data(), count, block);
         samples += block.hz.size();
+        const auto new_readings = spec.active / 2 - previous_readings;
+        if (new_readings) {
+            if (spectrum_average) {
+                // A reading covers two active FFT hops at 50% overlap.
+                const auto weight =
+                    measurement_weight(new_readings * spec.bin_count());
+                smooth_spectrum(*spectrum_average, spec, weight);
+            } else {
+                spectrum_average =
+                    SpectrumReadings{spec.channel_dbfs, spec.metrics};
+            }
+            if (!spectrum_displayed ||
+                samples - spectrum_readings_updated >= measurement_interval) {
+                spectrum_displayed = spectrum_average;
+                spectrum_readings_updated = samples;
+            }
+        }
         std::unique_ptr<PlotJob> job;
         if (in.final || timing_changed ||
             samples - published >= update_interval) {
@@ -681,10 +732,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             auto& f = *job->frame;
             f.samples = samples;
             f.has_spectrum = spec.last_spectrum_end != 0;
-            f.channel_dbfs = spec.channel_dbfs;
+            f.spectrum_readings = spectrum_displayed;
             f.power_calibration_offset_db = in.power_offset;
             f.spectrum = spec.dbfs_hz;
-            f.bands = spec.metrics;
             std::size_t rows = std::min<uint64_t>(spec.rows, spec.history);
             job->waterfall.reserve(rows);
             f.water_power.reserve(rows);

@@ -92,6 +92,8 @@ int main(int argc, char** argv)
     std::vector<int16_t> pcm;
     int updates = 0;
     int measurement_updates = 0;
+    int spectrum_reading_updates = 0;
+    std::optional<double> shown_power;
     uint64_t measured_symbols = 0;
     uint64_t pos = 0;
     std::shared_ptr<const dmr::DisplayFrame> held;
@@ -132,6 +134,11 @@ int main(int argc, char** argv)
                 measured_symbols = count;
                 ++measurement_updates;
             }
+            if (frame->spectrum_readings &&
+                frame->spectrum_readings->channel_dbfs != shown_power) {
+                shown_power = frame->spectrum_readings->channel_dbfs;
+                ++spectrum_reading_updates;
+            }
         }
         std::this_thread::sleep_for(10ms);
     }
@@ -151,6 +158,9 @@ int main(int argc, char** argv)
             "Display updates");
     require(measurement_updates > 10 && measurement_updates * 3 < updates,
             "Measurement refresh did not stay slower than plot refresh");
+    require(spectrum_reading_updates > 10 &&
+                spectrum_reading_updates * 3 < updates,
+            "Spectrum readings did not stay slower than plot refresh");
     require(end->samples == final_sample && end->bursts == 84,
             "Timing or voice");
     require(end->lanes[1].source == 2636678 && end->lanes[1].tg == 9 &&

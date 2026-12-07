@@ -211,8 +211,11 @@ at 48 kS/s uses a Hann window and 50% overlap, with bins about 11.72 Hz apart. T
 display averages up to 12 active windows in linear power and updates every
 second active window. For this gate, a window is active when its mean
 narrowband IQ power meets the trigger threshold. The **channel power** in
-dBFS integrates the displayed PSD over the central 12.5 kHz channel
-(−6.25 to +6.25 kHz), including noise in that band.
+dBFS comes from integrating the PSD over the central 12.5 kHz channel
+(−6.25 to +6.25 kHz), including noise in that band. The numerical readings
+below the spectrum use exponential smoothing with a two-second time
+constant and refresh up to four times per second while new active
+spectra are available. They hold their last values during idle periods.
 
 The analyzer uses the channel-filtered spectrum for narrowband IQ files.
 Live reception and raw IQ replay use the wide analysis branch for the

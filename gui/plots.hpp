@@ -213,14 +213,17 @@ protected:
                        ? locale().toString(value, 'f', precision)
                        : QStringLiteral("—");
         };
-        QString metrics = tr("Channel power (±%L1 kHz)  %2 %3")
-                              .arg(6.25)
-                              .arg(frame && frame->has_spectrum
-                                       ? format(frame->channel_dbfs + offset, 1)
-                                       : QStringLiteral("—"),
-                                   power_unit);
-        if (frame && frame->bands) {
-            const auto& bands = *frame->bands;
+        const auto* readings = frame && frame->spectrum_readings
+                                   ? &*frame->spectrum_readings
+                                   : nullptr;
+        QString metrics =
+            tr("Channel power (±%L1 kHz)  %2 %3")
+                .arg(6.25)
+                .arg(readings ? format(readings->channel_dbfs + offset, 1)
+                              : QStringLiteral("—"),
+                     power_unit);
+        if (readings && readings->bands) {
+            const auto& bands = *readings->bands;
             metrics +=
                 tr("\nOBW99 (±10 kHz)  %1 kHz    ACP lower / upper  %2 / %3 dBc"
                    "\nOut-of-channel power (noise-corrected)  %4 dBc")
