@@ -2,6 +2,17 @@
 
 A standalone C++17 analyzer for DMR 4FSK on little-endian Linux. The Qt 6 application, `dmr_analyzer`, provides live RTL-SDR reception and real-time IQ file replay with spectrum, waterfall, eye diagram, decision-level histogram, modulation measurements and per-slot call information. The command-line tool, `dmr_replay`, processes the same inputs and exports events and analysis data. Both use the shared `dmr_core` library and support decoded audio through an optional plugin.
 
+## License
+
+The project’s own source code is licensed under the GNU General Public
+License, version 3 or any later version (`GPL-3.0-or-later`).
+See [LICENSE](LICENSE) for the full text of version 3.
+
+The imported DSD interleave table carries its own
+[ISC license notice](tools/dmr_ambe_interleave.h). The reference recordings
+are distributed with the permission described under
+[Tests and reference data](#tests-and-reference-data).
+
 ## Build and run
 
 Build with CMake 3.16 or later, a C compiler and a C++17 compiler. The CLI has no Qt dependency.
@@ -599,6 +610,9 @@ tests. The 64 kS/s voice capture is replayed against a fixed baseline
 from the standalone CLI at commit `1967599`. The baseline contains the
 frontend checkpoints, verified symbols, modulation and spectrum readings,
 eye and waterfall rasters, slot events and states, and TS2 PCM.
+
+The project maintainer generated the recordings in these fixtures and
+authorizes their redistribution with the regression test data.
 
 To verify the checked-in fixtures, run:
 
