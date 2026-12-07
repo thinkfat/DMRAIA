@@ -27,14 +27,30 @@ the build scripts and the patch applied to libfuse.
 
 - **libfuse 3.15.0** and **squashfuse 0.5.2** are pinned in the runtime’s
   dependency installer. [libfuse source](https://github.com/libfuse/libfuse/releases/download/fuse-3.15.0/fuse-3.15.0.tar.xz) · [squashfuse source](https://github.com/vasi/squashfuse/archive/0.5.2.tar.gz) · [Installer and checksums](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/scripts/common/install-dependencies.sh)
-- The build recipe takes **musl**, **zstd**, **zlib**, and **mimalloc**
-  from Alpine 3.21. The runtime binary contains version strings for
-  zstd 1.5.6 and zlib 1.3.2. [zstd 1.5.6 source](https://github.com/meta/zstd/releases/tag/v1.5.6) · [zlib 1.3.2 source](https://github.com/madler/zlib/releases/tag/v1.3.2) · [musl source](https://git.musl-libc.org/cgit/musl/) · [mimalloc source](https://github.com/microsoft/mimalloc)
-- The exact Alpine package revisions for these static libraries remain
-  unverified. [Runtime Makefile](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/src/runtime/Makefile) · [Alpine build recipe](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/scripts/docker/Dockerfile) · [Alpine packaging sources](https://gitlab.alpinelinux.org/alpine/aports/-/tree/3.21-stable)
 - The payload contains the generated `AppRun` shell script and the Qt
   launch hook. Their generators are the releases pinned in the analyzer’s
   packaging script. [linuxdeploy](https://github.com/linuxdeploy/linuxdeploy/tree/1-alpha-20251107-1) · [linuxdeploy-plugin-qt](https://github.com/linuxdeploy/linuxdeploy-plugin-qt/tree/1-alpha-20250213-1)
+
+### Alpine 3.21 packages
+
+The embedded x86-64 runtime matches the upstream `runtime-x86_64` asset
+byte for byte outside the AppImage's `.digest_md5` section. The upstream
+asset has SHA-256
+`617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46`.
+[Upstream release](https://github.com/AppImage/type2-runtime/releases/tag/continuous) · [x86-64 build job](https://github.com/AppImage/type2-runtime/actions/runs/39320578745/job/118293253809)
+
+The package revisions below were reconstructed from the Alpine
+`3.21-stable` packaging history at the time of the upstream build on
+2026-10-19. The runtime's strings and debug symbols corroborate the
+library versions. The Alpine revision suffixes come from the dated
+package recipes. [Build environment](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/scripts/docker/Dockerfile) · [Static link command](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/src/runtime/Makefile)
+
+| Library | Alpine package | Version | Source and Alpine recipe |
+| --- | --- | --- | --- |
+| musl | `musl-dev` | `1.2.5-r11` | [Upstream source](https://musl.libc.org/releases/musl-1.2.5.tar.gz) · [Recipe and patches](https://github.com/alpinelinux/aports/tree/8999cf56154b9bd09c995f293d8dfd3aa8001e3a/main/musl) |
+| zstd | `zstd-static` | `1.5.6-r2` | [Upstream source](https://github.com/facebook/zstd/archive/v1.5.6.tar.gz) · [Recipe](https://github.com/alpinelinux/aports/tree/5c2ddf18f193dafdd25ae7391d96c7e30766eecd/main/zstd) |
+| zlib | `zlib-static` | `1.3.2-r1` | [Upstream source](https://zlib.net/fossils/zlib-1.3.2.tar.gz) · [Recipe and patch](https://github.com/alpinelinux/aports/tree/c973d294927355eac1d2a6e97d86e41fbab8ffda/main/zlib) |
+| mimalloc | `mimalloc2-dev` | `2.1.7-r0` | [Upstream source](https://github.com/microsoft/mimalloc/archive/v2.1.7/mimalloc-2.1.7.tar.gz) · [Recipe and patch](https://github.com/alpinelinux/aports/tree/5a1a5dc3216a69e3cd66a57ee07cb5ef01b8be39/community/mimalloc2) |
 
 ## Bundled Ubuntu packages
 

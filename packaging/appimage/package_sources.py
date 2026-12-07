@@ -75,11 +75,29 @@ def source_files(name, version):
     return sorted(links)
 
 
+def alpine_sources(runtime_prefix):
+    # appimagetool writes the AppImage checksum into the runtime's
+    # .digest_md5 section. Restore its original bytes for the comparison.
+    runtime = bytearray(runtime_prefix[:944632])
+    runtime[0xE3900:0xE3910] = bytes(16)
+    audited = "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
+    if hashlib.sha256(runtime).hexdigest() != audited:
+        return [
+            "The exact revisions of statically linked Alpine packages have",
+            "not been verified for this runtime binary.",
+        ]
+    manifest = Path(__file__).resolve().parents[2] / "SOURCES.md"
+    heading = "### Alpine 3.21 packages"
+    section = manifest.read_text(encoding="utf-8").split(f"\n{heading}\n", 1)[1]
+    return [heading, *section.split("\n## ", 1)[0].rstrip().splitlines()]
+
+
 def main(appdir, appimage, revision, archive, output):
     with appimage.open("rb") as stream:
+        runtime_prefix = stream.read(2 * 1024 * 1024)
         runtime = re.search(
             rb"https://github\.com/AppImage/type2-runtime/commit/([0-9a-f]{7,40})\b",
-            stream.read(2 * 1024 * 1024),
+            runtime_prefix,
         )
         if not runtime:
             raise ValueError("The AppImage runtime has no source revision")
@@ -108,8 +126,7 @@ def main(appdir, appimage, revision, archive, output):
         f"({runtime_tree}/scripts/common/install-dependencies.sh) · "
         f"[Build environment]({runtime_tree}/scripts/docker/Dockerfile)",
         "",
-        "The runtime identifies its Git revision. The exact revisions of",
-        "statically linked Alpine packages have not been verified.",
+        *alpine_sources(runtime_prefix),
         "",
         "## Ubuntu packages",
         "",
