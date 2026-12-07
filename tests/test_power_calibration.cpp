@@ -127,6 +127,7 @@ bool test_capture(Window& window)
     auto* capture = window.findChild<QPushButton*>("captureIq");
     auto* format = window.findChild<QMenu*>("captureFormat");
     auto* bypass = window.findChild<QAction*>("rrcBypass");
+    auto* rc = window.findChild<QAction*>("receiveRc");
     auto* gain = window.findChild<QComboBox*>("rfGain");
     auto wait = [](auto ready) {
         QElapsedTimer timer;
@@ -140,7 +141,7 @@ bool test_capture(Window& window)
         }
         return false;
     };
-    if (!run || !capture || !format || !bypass || !gain ||
+    if (!run || !capture || !format || !bypass || !rc || !gain ||
         capture->isEnabled() || bypass->isChecked()) {
         return false;
     }
@@ -157,14 +158,15 @@ bool test_capture(Window& window)
     if (!wait([&] {
             return capture->isEnabled();
         }) ||
-        !bypass->isEnabled()) {
+        !bypass->isEnabled() || !rc->isEnabled()) {
         return false;
     }
-    auto switch_during_capture = [&](const QString& extension, bool enabled) {
+    auto switch_during_capture = [&](const QString& extension,
+                                     QAction* filter) {
         const auto path = output.filePath(recordings(extension).front());
         const auto size = QFileInfo(path).size();
-        bypass->trigger();
-        return bypass->isChecked() == enabled && wait([&] {
+        filter->trigger();
+        return filter->isChecked() && wait([&] {
                    return capture->text() == "Stop capture" &&
                           QFileInfo(path).size() > size;
                });
@@ -179,7 +181,7 @@ bool test_capture(Window& window)
             return files.size() == 1 &&
                    QFileInfo(output.filePath(files.front())).size() > 8192;
         }) ||
-        !switch_during_capture("cu8", true)) {
+        !switch_during_capture("cu8", bypass)) {
         return false;
     }
     capture->click();
@@ -224,7 +226,7 @@ bool test_capture(Window& window)
             return files.size() == 1 &&
                    QFileInfo(output.filePath(files.front())).size() > 8192;
         }) ||
-        !switch_during_capture("cf32", false)) {
+        !switch_during_capture("cf32", rc) || bypass->isChecked()) {
         return false;
     }
     run->click();

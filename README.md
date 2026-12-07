@@ -124,11 +124,12 @@ when it is unique and asks you to choose again if that receiver is unavailable.
 The timeslot selector and the Start and Capture buttons remain in the main window.
 Use **View → Center eye diagram and histogram** to change the plot reference
 and **Reception → Track decision levels** to toggle decision-level tracking.
-Use **Reception → Bypass RRC filter** to skip the receive matched filter and
-its associated power delay. The filter is enabled by default. You can change
-it during live reception or before starting a replay. When switching live,
-the measurement and audio decoders reacquire sync. Reception and any active
-IQ capture continue.
+Use **Reception → Receive filter** to select **Root raised cosine (0.2)**
+(the default), **Raised cosine (0.5)**, or **Bypass**. The RC option lets you
+compare reception of sources such as ADF7021 hotspots that transmit with
+RC pulse shaping. You can switch during live reception or choose a filter
+before starting a replay. When switching live, the measurement and audio
+decoders reacquire sync. Reception and any active IQ capture continue.
 
 The file picker uses the capture's `.txt` sidecar, when present, to select
 the IQ format and profile. Raw replay uses the recorded rate and tuner
@@ -545,7 +546,12 @@ The spectrum implementation in `src/spectrum.hpp` retains up to 235 waterfall ro
 
 ## DSP pipeline
 
-The FM discriminator converts the phase difference between successive IQ samples to frequency in Hz. FM and squared magnitude use the same 3:4 polyphase resampler. The 48 kS/s receive RRC filter has 101 taps and a roll-off of 0.2. Power is delayed by 50 samples to match it. `--rrc-bypass` skips both the RRC filter and the power delay. Timing and the voice decoder receive the common valid segment of the two paths. File input ends without IQ padding.
+The FM discriminator converts the phase difference between successive IQ
+samples to frequency in Hz. FM and squared magnitude use the same 3:4
+polyphase resampler. Use `--rx-filter rrc-0.2|rc-0.5|bypass` to select the
+48 kS/s receive filter. Both FIRs have 101 taps and a matching 50-sample
+power delay. Bypass skips the FIR and power delay. `--rrc-bypass` is an
+alias for `--rx-filter bypass`. File input ends without IQ padding.
 
 GUI live reception and replay use the same parallel pipeline. The USB reader runs as `dmr-usb` during live reception. The two symmetric RF filters use separate I/Q buffers and eight partial sums. On GCC/x86-64 Linux, the frontend selects an AVX2 implementation at runtime when supported. On x86 with GCC or Clang, the FFT selects an AVX implementation at runtime when available and uses a scalar implementation on other systems.
 

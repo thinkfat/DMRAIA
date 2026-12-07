@@ -21,9 +21,9 @@ flowchart TD
     CH -.-> CCAP["Channel IQ capture · CF32 · live input only"]
     CH -->|"activity input and spectrum fallback"| SPEC
     CH --> FM["FM discriminator and power"]
-    FM -->|"frequency and power · 48 kS/s"| RRC["Receive RRC and power delay, or bypass"]
-    RRC -->|"frequency in Hz and aligned power · 48 kS/s"| TIMING["Symbol timing and sync"]
-    RRC -->|"continuous frequency in Hz · 48 kS/s"| VOICE["Burst and voice decoder"]
+    FM -->|"frequency and power · 48 kS/s"| FILTER["Receive filter · RRC, RC or bypass"]
+    FILTER -->|"frequency in Hz and aligned power · 48 kS/s"| TIMING["Symbol timing and sync"]
+    FILTER -->|"continuous frequency in Hz · 48 kS/s"| VOICE["Burst and voice decoder"]
     SPEC --> SNAP["Display snapshot"]
     TIMING -->|"verified symbols and eye traces"| MOD["4FSK modulation measurements"]
     MOD --> SNAP
@@ -132,7 +132,7 @@ the current decision, an effect called intersymbol interference (ISI).
 The receive RRC also attenuates noise outside its baseband passband.
 [Pulse shaping and matched filtering](https://www.ee.iitm.ac.in/uday/notes/wsd/pulse.html)
 
-The analyzer applies a symmetric 101-tap RRC filter with roll-off 0.2 to
+By default, the analyzer applies a symmetric 101-tap RRC filter with roll-off 0.2 to
 the **demodulated frequency** at 48 kS/s. Its group delay is 50 samples,
 or five symbols (about 1.04 ms). The linear power stream has a matching
 50-sample delay, so the timing stage compares each frequency sample
@@ -141,14 +141,26 @@ baseband paths, and residual timing error determine how closely the
 real signal approaches the ideal zero crossings.
 [ChannelFrontend](src/frontend.cpp) · [FIR coefficients](src/taps.hpp)
 
-### RRC bypass
+### Raised cosine (0.5) and bypass
 
-Enable the bypass in **Reception → Bypass RRC filter** or with
-`dmr_replay --rrc-bypass`. The timing analyzer receives the resampled
-discriminator output and its original power stream. The burst and voice
-decoder receives the same frequency stream. The IQ channel filter and
-the 3:4 resampler remain in the signal path. Spectrum, waterfall and
-both IQ capture points branch off before the receive RRC.
+The **Reception → Receive filter** menu offers **Root raised cosine (0.2)**,
+**Raised cosine (0.5)**, and **Bypass**. The CLI accepts `--rx-filter` with
+`rrc-0.2`, `rc-0.5`, or `bypass`. The existing `--rrc-bypass` flag selects
+the same bypass mode.
+
+The RC option is a full raised-cosine FIR with roll-off 0.5. Its ideal
+response is flat to 1,200 Hz, reaches half amplitude at 2,400 Hz, and
+rolls off to zero at 3,600 Hz. The analyzer samples the symmetric impulse
+response at 48 kS/s, truncates it to 101 taps, and normalizes it to unity
+gain at DC to preserve the scale of the frequency deviations. The delay
+and power alignment are the same as for the RRC filter.
+[Filter implementation](src/frontend.cpp) · [Raised-cosine pulse](https://www.ee.iitm.ac.in/uday/notes/wsd/pulse.html)
+
+In bypass mode, the timing analyzer receives the resampled discriminator
+output and its original power stream. The burst and voice decoder receives
+the same frequency stream. The IQ channel filter and the 3:4 resampler
+remain in the signal path. Spectrum, waterfall and both IQ capture points
+branch off before the selected receive filter.
 
 | What to compare | Effect of bypassing the receive RRC |
 | --- | --- |
@@ -160,17 +172,20 @@ For example, the standard MMDVM repeater modem firmware shapes its
 external transmitter's baseband with RRC at roll-off 0.2. The ADF7021
 path in MMDVM_HS normally selects a full raised-cosine filter at
 roll-off 0.5. The analyzer's receive RRC complements the first pulse
-when the analog path preserves it. With the second pulse it adds
-another filter to an already shaped signal. A reproducible comparison
-replays the same IQ file in both modes and compares **Relative RMS**,
+when the analog path preserves it. Applying receive RC to transmit RC
+multiplies two full RC responses, so the resulting pulse generally has
+intersymbol interference at the decision instants. Bypass preserves
+the received pulse shape most directly. A reproducible comparison
+replays the same IQ file in all three modes and compares **Relative RMS**,
 tone spread and decoded bursts over the same synchronized interval.
 [MMDVM transmit filter](https://github.com/g4klx/MMDVM/blob/master/DMRTX.cpp#L25-L29) · [MMDVM_HS ADF7021 configuration](https://github.com/juribeparada/MMDVM_HS/blob/master/ADF7021.cpp#L375-L381)
 
-The receive RRC is enabled by default. During live reception, a bypass
-change takes effect at a channel block boundary. Symbol measurements
-and burst decoding reacquire sync to account for the five-symbol delay
-change. Live IQ capture continues through the switch. For replay, select
-the setting before starting playback. [Session](gui/session.cpp)
+During live reception, filter changes take effect at a channel block
+boundary. Symbol measurements and burst decoding reacquire sync on
+the selected waveform. Switching to or from bypass also changes the
+delay by five symbols. Live IQ capture continues through the switch.
+For replay, select the setting before starting playback.
+[Session](gui/session.cpp)
 
 ## Symbol timing and modulation measurements
 
@@ -196,7 +211,7 @@ pauses.
 ## Burst events, slot state, and audio
 
 [The burst decoder](native/voice/decoder.cpp) receives the continuous
-48 kS/s frequency stream from the selected RRC path. It keeps its own
+48 kS/s frequency stream from the selected receive filter. It keeps its own
 sync search, burst timing, symbol slicer and slot assignment. The measurement
 analyzer's verified symbols and RF gate are separate from this decoder.
 The decoder produces timestamped events on the 48 kS/s clock.

@@ -1,5 +1,6 @@
 #pragma once
 #include "decoder.h"
+#include "frontend.hpp"
 #include "iq_capture.hpp"
 #include "modulation.hpp"
 #include "power_calibration.hpp"
@@ -46,7 +47,7 @@ struct InputProfile {
     PlotScale scale;
     bool live = false;
     bool cu8 = false;
-    bool rrc_bypass = false;
+    ReceiveFilter receive_filter = ReceiveFilter::rrc;
     std::string file;
     int rate = 64000;
     int bandwidth = 12000;
@@ -109,7 +110,7 @@ public:
     std::atomic<int> threshold{-75};
     std::atomic<bool> centered{true};
     std::atomic<bool> tracking{false};
-    std::atomic<bool> rrc_bypass{false};
+    std::atomic<ReceiveFilter> receive_filter{ReceiveFilter::rrc};
     std::atomic<int> bandwidth{12000};
     std::atomic<int> rf_gain{190};
     std::atomic<int> if_gain{2};

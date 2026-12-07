@@ -55,7 +55,7 @@ class Window : public QWidget {
     QAction* receiver_action = nullptr;
     QAction* run_action = nullptr;
     QAction* capture_action = nullptr;
-    QAction* rrc_bypass_action = nullptr;
+    QActionGroup* receive_filters = nullptr;
     QMenu* capture_formats = nullptr;
     dmr::IqCaptureFormat capture_format = dmr::IqCaptureFormat::raw;
     QAction* calibrate_action = nullptr;
@@ -391,7 +391,7 @@ class Window : public QWidget {
         freq->setEnabled(live() && !capture.busy());
         open_action->setEnabled(!running);
         receiver_action->setEnabled(!running);
-        rrc_bypass_action->setEnabled(!running || live());
+        receive_filters->setEnabled(!running || live());
         calibrate_action->setEnabled(live() && !running);
         gain_controls(running);
         if (capture.busy()) {
@@ -477,7 +477,7 @@ class Window : public QWidget {
         p.scale = scale;
         p.live = live();
         p.cu8 = live() || source->currentIndex() == 2;
-        p.rrc_bypass = rrc_bypass_action->isChecked();
+        p.receive_filter = session.receive_filter;
         p.file = path->text().toStdString();
         p.rate = 64000;
         const auto meta =
@@ -662,14 +662,38 @@ class Window : public QWidget {
                 choose_receiver(false);
             });
         reception->addSeparator();
-        rrc_bypass_action = reception->addAction(tr("Bypass RRC filter"));
-        rrc_bypass_action->setObjectName("rrcBypass");
-        rrc_bypass_action->setCheckable(true);
-        connect(
-            rrc_bypass_action, &QAction::toggled, this, [this](bool bypass) {
-                session.rrc_bypass = bypass;
+        auto* filter_menu = reception->addMenu(tr("Receive filter"));
+        receive_filters = new QActionGroup(filter_menu);
+        receive_filters->setExclusive(true);
+        using dmr::ReceiveFilter;
+        const auto legacy_filter = settings.value("gui/rrc_bypass").toBool()
+                                       ? ReceiveFilter::bypass
+                                       : ReceiveFilter::rrc;
+        const auto saved_filter =
+            settings.value("gui/receive_filter", int(legacy_filter)).toInt();
+        const auto selected_filter =
+            saved_filter == int(ReceiveFilter::rc_05)    ? ReceiveFilter::rc_05
+            : saved_filter == int(ReceiveFilter::bypass) ? ReceiveFilter::bypass
+                                                         : ReceiveFilter::rrc;
+        session.receive_filter = selected_filter;
+        auto add_filter = [&](const QString& name,
+                              const char* object_name,
+                              ReceiveFilter filter) {
+            auto* action = filter_menu->addAction(name);
+            action->setObjectName(QLatin1String(object_name));
+            action->setCheckable(true);
+            receive_filters->addAction(action);
+            action->setChecked(filter == selected_filter);
+            connect(action, &QAction::triggered, this, [this, filter] {
+                session.receive_filter = filter;
+                settings.setValue("gui/receive_filter", int(filter));
             });
-        bind("rrc_bypass", rrc_bypass_action, "checked", &QAction::toggled);
+        };
+        add_filter(
+            tr("Root raised cosine (0.2)"), "receiveRrc", ReceiveFilter::rrc);
+        add_filter(
+            tr("Raised cosine (0.5)"), "receiveRc", ReceiveFilter::rc_05);
+        add_filter(tr("Bypass"), "rrcBypass", ReceiveFilter::bypass);
         auto* track = reception->addAction(tr("Track decision levels"));
         track->setCheckable(true);
         connect(track, &QAction::toggled, this, [this](bool enabled) {

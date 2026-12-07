@@ -2,7 +2,6 @@
 
 #include "analyzer.hpp"
 #include "dsp_stage.hpp"
-#include "frontend.hpp"
 #include "raw_frontend.hpp"
 
 #include <algorithm>
@@ -194,7 +193,7 @@ void Session::start(InputProfile p)
         message = "Starting reception";
     }
     bandwidth = p.bandwidth;
-    rrc_bypass = p.rrc_bypass;
+    receive_filter = p.receive_filter;
     rf_gain = p.rtl.gain_tenths;
     if_gain = p.rtl.if_db.value_or(2);
     frequency = p.rtl.channel;
@@ -623,8 +622,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             {std::move(in.hz), std::move(in.display), in.reset_timing});
     });
 
-    bool bypass = rrc_bypass;
-    ChannelFrontend frontend(!bypass);
+    auto filter = receive_filter.load();
+    ChannelFrontend frontend(filter);
     ChannelBlock block;
     Spectrum spec(raw, -75, p.scale.noise_floor, true, p.scale.spectrum);
     IQResampler rc;
@@ -649,11 +648,11 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             rw.process(in.wide.data(), count, w48);
         }
         spec.process(raw ? w48.data() : c48.data(), c48.data(), c48.size());
-        const bool next_bypass = rrc_bypass;
-        const bool timing_changed = count && next_bypass != bypass;
+        const auto next_filter = receive_filter.load();
+        const bool timing_changed = count && next_filter != filter;
         if (timing_changed) {
-            bypass = next_bypass;
-            frontend.set_matched_filter(!bypass);
+            filter = next_filter;
+            frontend.set_receive_filter(filter);
         }
         frontend.process(in.channel.data(), count, block);
         samples += block.hz.size();

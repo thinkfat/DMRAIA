@@ -51,7 +51,7 @@ struct Options {
     std::optional<int> tuner_offset;
     std::optional<int> channel_bw;
     std::string raw_format;
-    bool matched = true;
+    dmr::ReceiveFilter receive_filter = dmr::ReceiveFilter::rrc;
 };
 int integer(const std::string& s, int low, int high)
 {
@@ -83,14 +83,24 @@ Options parse(int argc, char** argv)
     for (int i = first; i < argc; ++i) {
         std::string opt = argv[i];
         if (opt == "--rrc-bypass") {
-            o.matched = false;
+            o.receive_filter = dmr::ReceiveFilter::bypass;
             continue;
         }
         if (++i == argc) {
             throw std::runtime_error("Missing value for " + opt);
         }
         std::string value = argv[i];
-        if (opt == "--channel-hz" && o.live) {
+        if (opt == "--rx-filter") {
+            if (value == "rrc-0.2") {
+                o.receive_filter = dmr::ReceiveFilter::rrc;
+            } else if (value == "rc-0.5") {
+                o.receive_filter = dmr::ReceiveFilter::rc_05;
+            } else if (value == "bypass") {
+                o.receive_filter = dmr::ReceiveFilter::bypass;
+            } else {
+                throw std::runtime_error("Invalid receive filter: " + value);
+            }
+        } else if (opt == "--channel-hz" && o.live) {
             o.live->channel = integer(value, 1, 2000000000);
         } else if (opt == "--ppm" && o.live) {
             o.live->ppm = integer(value, -100000, 100000);
@@ -401,7 +411,7 @@ void replay(const Options& o)
     }
     std::string header = "sample_48k,slot,pattern\n";
     events.write(header.data(), header.size());
-    dmr::ChannelFrontend frontend(o.matched);
+    dmr::ChannelFrontend frontend(o.receive_filter);
     dmr::ChannelBlock block;
     dmr::Analyzer timing;
     dmr::Output output;
@@ -672,7 +682,8 @@ int main(int argc, char** argv)
             << "dmr_replay --list-devices\ndmr_replay --rtl INDEX --channel-hz HZ --events OUT.csv [--wav OUT.wav] [--seconds N] [--ppm N] [--gain-db DB] [--if-gain-db DB] [--record-iq OUT.cu8] [raw and analysis options]\n";
         std::cout
             << "dmr_replay CHANNEL.cf32 --events OUT.csv [--wav OUT.wav] [--slot 0|1|2] "
-               "[--block-size N[,M,...]] [--raw-rate SAMPLES_PER_SECOND [--raw-format cf32|cu8] [--tuner-offset Hz] [--channel-bw Hz]] [--rrc-bypass] [--spectrum DIR [--wide-iq WIDE.cf32]] [--measurements DIR] [--slot-states OUT.csv] [--checkpoints DIR]\n"
+               "[--block-size N[,M,...]] [--raw-rate SAMPLES_PER_SECOND [--raw-format cf32|cu8] [--tuner-offset Hz] [--channel-bw Hz]] [--rx-filter rrc-0.2|rc-0.5|bypass] [--spectrum DIR [--wide-iq WIDE.cf32]] [--measurements DIR] [--slot-states OUT.csv] [--checkpoints DIR]\n"
+               "--rrc-bypass is an alias for --rx-filter bypass.\n"
                "Raw rates: 225001–300000 or 900001–3200000 S/s\n";
         return 0;
     }
