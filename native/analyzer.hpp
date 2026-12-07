@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -45,6 +46,7 @@ public:
     void set_threshold(double db);
     void set_tracking(bool enabled, Output& out);
     Fields status() const;
+    std::optional<double> sync_ber() const;
 
 private:
     void frame(Output& out);
@@ -53,6 +55,7 @@ private:
     void track(const float* window, Output& out);
     void event(Output&, const char*, Fields extra = {}) const;
     void phase_change(Output&, double, const char*, Fields extra = {});
+    void observe_sync_errors(unsigned bit_errors);
     Config cfg;
     double on_power;
     double off_power;
@@ -78,6 +81,10 @@ private:
     std::vector<double> scratch;
     std::array<float, 10> data{};
     std::array<float, 10> power_frame{};
+    std::array<unsigned, 64> sync_error_history{};
+    unsigned sync_error_sum = 0;
+    std::size_t sync_error_pos = 0;
+    std::size_t sync_word_count = 0;
     std::size_t partial = 0;
     std::size_t cursor = 0;
     std::size_t filled = 0;

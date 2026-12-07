@@ -179,6 +179,23 @@ valid values appear immediately, followed by updates at roughly four per
 second or less, even when the plots update faster. The table holds the
 values when measurement stops.
 
+**Sync BER** estimates the bit error rate from the known 48-bit DMR sync
+words. It divides the total bit mismatches by the total bits in up to 64
+recently accepted sync words. The analyzer makes four-level decisions
+before error correction and counts only sync words detected without
+fallback smoothing. The table shows a dash until a BER is available
+and holds the last reading outside **Sync locked · measuring**. Since
+missed sync words and payload bits are outside the sample, this estimate
+can understate the error rate on a poor signal.
+
+**Voice BER** estimates errors among the protected information bits reported
+by the optional audio decoder plugin. The table averages up to 120 measured
+voice frames across the received timeslots, including when playback is muted.
+The mbelib adapter observes 24 information bits in the two Golay-protected
+groups of each 72-bit voice frame. Parity bits, unprotected bits, and lost
+frames are outside this estimate. The table keeps the last value during voice
+pauses and shows a dash until a plugin supplies the required statistics.
+
 By default, power measurements are relative to the digital IQ scale. **dBFS** expresses
 power relative to full scale, **dBFS/Hz** expresses power spectral density
 relative to that scale per hertz, and **dBc** expresses a power ratio relative
@@ -500,6 +517,11 @@ separate plugin state for independent streams. The analyzer currently requests
 packed most-significant bit first. For each frame it expects 160 samples at
 8 kHz. The host checks shared objects in filename order and uses the first one
 whose ABI and format match.
+Plugins can also export the optional `dmr_audio_decoder_decode_with_stats_v1`
+entry point to report estimated bit errors and the number of bits observed
+for each decoded frame. Existing v1 plugins continue to provide PCM through
+their original entry point. Rebuild the local mbelib plugin with the script
+above and restart reception to make **Voice BER** available.
 
 ## CLI analysis exports
 

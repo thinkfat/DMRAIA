@@ -73,6 +73,8 @@ int main(int argc, char** argv)
     auto* sync = window.findChild<QLabel*>("syncStatus");
     auto* elapsed = window.findChild<QLabel*>("elapsedTime");
     auto* snr = window.findChild<QLabel*>("channelSnr");
+    auto* ber = window.findChild<QLabel*>("syncBer");
+    auto* voice_ber = window.findChild<QLabel*>("voiceBer");
     auto* gate = window.findChild<QSpinBox*>("triggerThreshold");
     auto* ts2 = window.findChild<QLabel*>("ts2");
     auto* replay_info = window.findChild<QGroupBox*>("receptionInfo");
@@ -93,7 +95,8 @@ int main(int argc, char** argv)
         return 1;
     }
     if (!tone || !upper_tone || !asymmetry || !sync || !elapsed || !snr ||
-        !gate || !replay_info || replay_info->title() != "Replay information" ||
+        !ber || !voice_ber || !gate || !replay_info ||
+        replay_info->title() != "Replay information" ||
         ts2->parentWidget() != replay_info ||
         !ts2->alignment().testFlag(Qt::AlignRight)) {
         return 1;
@@ -120,12 +123,23 @@ int main(int argc, char** argv)
     QElapsedTimer hold;
     QString held_time;
     QString last_snr = QStringLiteral("—");
+    QString last_ber = QStringLiteral("—");
     bool snr_updated_after_resume = false;
     const int threshold = gate->value();
     while (t.elapsed() < 32000) {
         app.processEvents();
         QThread::msleep(10);
         const bool measuring = sync->text() == "Sync locked · measuring";
+        const auto displayed_ber = ber->text();
+        if (displayed_ber != last_ber) {
+            bool ber_ok = false;
+            const auto percent =
+                window.locale().toDouble(displayed_ber, &ber_ok);
+            if (!measuring || !ber_ok || percent < 0. || percent > 100.) {
+                return 1;
+            }
+            last_ber = displayed_ber;
+        }
         const auto displayed_snr = snr->text();
         if (displayed_snr != last_snr) {
             bool snr_ok = false;
@@ -185,7 +199,8 @@ int main(int argc, char** argv)
         }
         if (state->text() == "End of file") {
             if (clock_check != ClockCheck::verified ||
-                !snr_updated_after_resume || !switched ||
+                !snr_updated_after_resume || last_ber == QStringLiteral("—") ||
+                voice_ber->text() != QStringLiteral("—") || !switched ||
                 !ts2->text().contains("2636678") || window.grab().isNull()) {
                 return 1;
             }

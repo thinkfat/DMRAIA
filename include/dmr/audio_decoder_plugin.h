@@ -10,6 +10,8 @@ extern "C" {
 
 #define DMR_AUDIO_DECODER_ABI_V1 1u
 #define DMR_AUDIO_DECODER_ENTRY_V1 "dmr_audio_decoder_get_v1"
+#define DMR_AUDIO_DECODER_STATS_ENTRY_V1                                       \
+    "dmr_audio_decoder_decode_with_stats_v1"
 
 /* A host-defined frame format. The strings and format are borrowed during
  * create(). PCM is signed 16-bit native-endian mono. */
@@ -35,6 +37,21 @@ typedef struct {
 /* Export this symbol from the shared object. The returned table remains
  * valid until unload. Callbacks for a stream are serialized. */
 const dmr_audio_decoder_api_v1 *dmr_audio_decoder_get_v1(void);
+
+typedef struct {
+    uint32_t estimated_bit_errors;
+    uint32_t observed_bits;
+} dmr_audio_decoder_frame_stats;
+
+/* Optional entry point on the same shared object. The host calls this
+ * instead of decode(), with the same stream, PCM contract and return value.
+ * Report estimated errors before correction and the number of input bits
+ * examined. Set observed_bits to zero when no estimate is available. */
+int dmr_audio_decoder_decode_with_stats_v1(
+    void *stream,
+    const uint8_t *frame,
+    int16_t *pcm,
+    dmr_audio_decoder_frame_stats *stats);
 
 #ifdef __cplusplus
 }

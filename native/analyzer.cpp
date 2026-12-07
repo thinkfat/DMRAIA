@@ -60,6 +60,7 @@ const Pattern patterns[] = {{"BS-VOICE", 0x755FD7DF75F7},
 struct Match {
     int start = -1;
     int errors = 0;
+    unsigned bit_errors = 0;
     double phase = 0;
     double corr = 0;
     double score = 0;
@@ -118,8 +119,16 @@ void scan_phase(const float* window,
             if (rms <= 1.25 &&
                 (best.start < 0 || start > best.start + 2 ||
                  (std::abs(start - best.start) <= 2 && score < best.score))) {
+                unsigned bit_errors = 0;
+                for (int i = 0; i < width; ++i) {
+                    const double level = (x[i] - offset) / step;
+                    // The sync dibits are outer levels (01 and 11).
+                    bit_errors += (level >= 0) != (p.levels[i] > 0);
+                    bit_errors += std::abs(level) < 2.;
+                }
                 best = {int(start),
                         errors,
+                        bit_errors,
                         phase,
                         dot / std::sqrt(norm * p.norm),
                         score,
@@ -447,6 +456,9 @@ void Analyzer::optimize(const float* window, Output& out)
                 pattern = m.name;
                 errors = m.errors;
                 corr = m.corr;
+                if (!filtered_match) {
+                    observe_sync_errors(m.bit_errors);
+                }
                 info["age_symbols"] = active_index - verified;
                 info["corr"] = corr;
                 event(out, "sync_accepted", std::move(info));
@@ -576,6 +588,23 @@ void Analyzer::track(const float* window, Output& out)
                {"delta", d},
                {"anchor_ok", anchor_ok}});
     }
+}
+
+void Analyzer::observe_sync_errors(unsigned bit_errors)
+{
+    auto& old = sync_error_history[sync_error_pos];
+    sync_error_sum = sync_error_sum - old + bit_errors;
+    old = bit_errors;
+    sync_error_pos = (sync_error_pos + 1) % sync_error_history.size();
+    sync_word_count = std::min(sync_word_count + 1, sync_error_history.size());
+}
+
+std::optional<double> Analyzer::sync_ber() const
+{
+    if (!sync_word_count) {
+        return {};
+    }
+    return double(sync_error_sum) / (sync_word_count * 2 * width);
 }
 
 Fields Analyzer::status() const

@@ -469,6 +469,22 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Sync-Korre­lation</translation>
         </message>
         <message>
+            <source>Sync BER</source>
+            <translation>Sync-BER</translation>
+        </message>
+        <message>
+            <source>Estimated from bit errors in the last 64 accepted DMR sync words. Only sync words detected without fallback smoothing are counted.</source>
+            <translation>Geschätzt aus den Bitfehlern in den letzten 64 akzeptierten DMR-Synchronwörtern. Gezählt werden nur Synchronwörter, die ohne die zusätzliche Glättung der Sync-Suche erkannt wurden.</translation>
+        </message>
+        <message>
+            <source>Voice BER</source>
+            <translation>Sprach-BER</translation>
+        </message>
+        <message>
+            <source>Estimated from the protected voice bits reported by the audio decoder across the last 120 measured frames. Requires a plugin with bit error statistics.</source>
+            <translation>Geschätzt aus den geschützten Sprachbits, die der Audiodecoder für die letzten 120 gemessenen Frames meldet. Erfordert ein Plugin mit Bitfehlerstatistik.</translation>
+        </message>
+        <message>
             <source>Channel SNR</source>
             <translation>Kanal-SNR</translation>
         </message>

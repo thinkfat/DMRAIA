@@ -431,10 +431,13 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     SlotState slots;
     std::array<int16_t, 2 * 685> pcm{};
     int previous_slot = -1;
+    std::optional<double> displayed_voice_ber;
+    uint64_t voice_ber_updated = 0;
     DspStage<VoiceInput> decoder("dmr-voice", [&](VoiceInput in) {
         if (in.reset_timing) {
             dmr_voice_resync(voice.get());
             slots = SlotState{};
+            displayed_voice_ber.reset();
             clear_audio();
         }
         int slot = selection;
@@ -469,6 +472,15 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         if (in.display) {
             auto& frame = *in.display->frame;
+            if (!displayed_voice_ber ||
+                frame.samples - voice_ber_updated >= measurement_interval) {
+                double ratio;
+                if (dmr_voice_ber(voice.get(), &ratio)) {
+                    displayed_voice_ber = ratio;
+                    voice_ber_updated = frame.samples;
+                }
+            }
+            frame.measurements.voice_ber = displayed_voice_ber;
             frame.bursts = dmr_voice_bursts(voice.get());
             frame.lanes = slots.snapshot(frame.samples);
             plots.submit(std::move(in.display));
@@ -590,6 +602,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 }
                 if (update_panel || !displayed.correlation) {
                     displayed.correlation = averages.correlation;
+                }
+                if (update_panel || !displayed.sync_ber) {
+                    displayed.sync_ber = timing.sync_ber();
                 }
                 if (f.modulation.valid &&
                     (update_panel || !displayed.modulation.symbols)) {

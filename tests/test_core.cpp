@@ -32,9 +32,49 @@ static void check_channel_snr()
     require(std::abs(feed(1e-7f, 3) - 20) < .1,
             "New reception carries over old signal power");
 }
+static void check_sync_ber()
+{
+    dmr::Analyzer analyzer;
+    dmr::Output out;
+    std::array<float, 1440> hz;
+    std::array<float, 1440> power;
+    power.fill(.001f);
+    auto feed = [&](int bit_errors) {
+        hz.fill(648);
+        constexpr std::uint64_t word = 0xdff57d75df5d;
+        for (int i = 0; i < 24; ++i) {
+            const auto dibit = (word >> (46 - 2 * i)) & 3;
+            const float outer = dibit == 1 ? 1944.f : -1944.f;
+            float level = outer;
+            if (i == 9 && bit_errors) {
+                level = bit_errors == 1 ? outer / 3.f : -outer / 3.f;
+            }
+            for (int j = 0; j < 10; ++j) {
+                hz[(44 + i) * 10 + j] = level;
+            }
+        }
+        analyzer.process(hz.data(), power.data(), hz.size(), out);
+    };
+    auto require_ber = [&](double expected) {
+        const auto ber = analyzer.sync_ber();
+        require(ber && std::abs(*ber - expected) < 1e-12, "Wrong sync BER");
+    };
+    require(!analyzer.sync_ber(), "BER available before sync");
+    feed(0);
+    require_ber(0.);
+    feed(1);
+    require_ber(1. / 96.);
+    feed(2);
+    require_ber(3. / 144.);
+    for (int i = 0; i < 64; ++i) {
+        feed(0);
+    }
+    require_ber(0.);
+}
 int main()
 {
     check_channel_snr();
+    check_sync_ber();
     dmr::Analyzer analyzer;
     dmr::Output out;
     constexpr int frames = 240;

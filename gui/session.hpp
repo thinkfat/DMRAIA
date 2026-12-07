@@ -58,6 +58,8 @@ struct InputProfile {
 struct MeasurementReadings {
     std::optional<double> correlation;
     std::optional<double> snr;
+    std::optional<double> sync_ber;
+    std::optional<double> voice_ber;
     ModulationReading modulation;
 };
 struct DisplayFrame {

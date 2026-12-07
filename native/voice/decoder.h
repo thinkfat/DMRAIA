@@ -32,6 +32,8 @@ void dmr_voice_resync(void *decoder);
  * Both produces interleaved stereo frames with TS1 left and TS2 right. */
 int dmr_voice_process(void *decoder, const float *hz, int count, int16_t *pcm);
 uint64_t dmr_voice_bursts(void *decoder);
+/* Returns 1 and writes the estimated bit error ratio when available. */
+int dmr_voice_ber(void *decoder, double *ratio);
 #ifdef __cplusplus
 }
 #endif

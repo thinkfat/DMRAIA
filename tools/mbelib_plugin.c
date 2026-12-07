@@ -35,7 +35,10 @@ static void *create(const dmr_audio_decoder_format *format)
     return state;
 }
 
-static int decode(void *stream, const uint8_t *input, int16_t *pcm)
+static int decode_frame(void *stream,
+                        const uint8_t *input,
+                        int16_t *pcm,
+                        dmr_audio_decoder_frame_stats *stats)
 {
     stream_state *state = stream;
     char frame[4][24] = {{0}};
@@ -58,7 +61,27 @@ static int decode(void *stream, const uint8_t *input, int16_t *pcm)
                                   &state->previous,
                                   &state->enhanced,
                                   3);
+    if (stats) {
+        /* mbe_golay2312 counts changed information bits only. The total
+         * covers 12 information bits in C0 and 12 in C1. */
+        stats->estimated_bit_errors = corrected;
+        stats->observed_bits = 24;
+    }
     return 0;
+}
+
+static int decode(void *stream, const uint8_t *input, int16_t *pcm)
+{
+    return decode_frame(stream, input, pcm, NULL);
+}
+
+__attribute__((visibility("default"))) int
+dmr_audio_decoder_decode_with_stats_v1(void *stream,
+                                       const uint8_t *input,
+                                       int16_t *pcm,
+                                       dmr_audio_decoder_frame_stats *stats)
+{
+    return decode_frame(stream, input, pcm, stats);
 }
 
 __attribute__((visibility("default"))) const dmr_audio_decoder_api_v1 *

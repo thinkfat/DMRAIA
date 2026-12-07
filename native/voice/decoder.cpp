@@ -43,10 +43,32 @@ struct Voice {
     Index next_burst = -1;
     Fit anchor;
 };
+struct VoiceBer {
+    std::array<dmr_audio_decoder_frame_stats, 120> history{};
+    std::size_t pos = 0;
+    uint32_t bit_errors = 0;
+    uint32_t bits = 0;
+
+    void observe(const dmr_audio_decoder_frame_stats& stats)
+    {
+        if (!stats.observed_bits ||
+            stats.observed_bits > voice_format.frame_bytes * 8 ||
+            stats.estimated_bit_errors > stats.observed_bits) {
+            return;
+        }
+        auto& old = history[pos];
+        bit_errors =
+            bit_errors - old.estimated_bit_errors + stats.estimated_bit_errors;
+        bits = bits - old.observed_bits + stats.observed_bits;
+        old = stats;
+        pos = (pos + 1) % history.size();
+    }
+};
 class Decoder {
     std::array<float, 4096> samples{};
     std::array<Voice, 3> voices{}; // unknown, TS1, TS2
     dmr::AudioDecoder audio_decoder{voices.size()};
+    VoiceBer voice_ber;
     Index now = -1;
     Index stream_start = 0;
     Index grid_start = -1;
@@ -207,8 +229,11 @@ class Decoder {
                         uint8_t(dibits[f * 36 + j] << (6 - 2 * (j % 4)));
                 }
                 auto* pcm = v.audio.data() + voice_format.samples_per_frame * f;
-                if (audio_decoder.decode(lane, frame, pcm)) {
+                dmr_audio_decoder_frame_stats stats;
+                if (audio_decoder.decode(lane, frame, pcm, stats)) {
                     std::fill_n(pcm, voice_format.samples_per_frame, 0);
+                } else {
+                    voice_ber.observe(stats);
                 }
             }
             v.audio_pos = 0;
@@ -274,6 +299,14 @@ public:
     {
         return static_cast<bool>(audio_decoder);
     }
+    bool ber(double& ratio) const
+    {
+        if (!voice_ber.bits) {
+            return false;
+        }
+        ratio = double(voice_ber.bit_errors) / voice_ber.bits;
+        return true;
+    }
     explicit Decoder(bool enable_audio)
     {
         if (enable_audio) {
@@ -297,6 +330,7 @@ public:
         pending = {};
         pending_slot = 0;
         voices = {};
+        voice_ber = {};
         events.clear();
         if (audio_decoder) {
             for (std::size_t lane = 0; lane < voices.size(); ++lane) {
@@ -395,6 +429,10 @@ int dmr_voice_process(void* p, const float* hz, int count, int16_t* out)
 uint64_t dmr_voice_bursts(void* p)
 {
     return static_cast<Decoder*>(p)->bursts;
+}
+int dmr_voice_ber(void* p, double* ratio)
+{
+    return static_cast<Decoder*>(p)->ber(*ratio);
 }
 }
 

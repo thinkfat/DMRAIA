@@ -202,6 +202,14 @@ tone markers over recent valid fits. The **Measurements** table applies a
 two-second exponential average to the modulation fits, sync correlation,
 and SNR. It refreshes these readings at up to four updates per second.
 
+For **Sync BER**, the analyzer makes four-level symbol decisions at the
+accepted sync phase, using the offset and deviation fitted to the sync
+word. It compares both bits of each received dibit with the known pattern
+and averages over up to 64 accepted 48-bit sync words. Sync hits found
+only after fallback smoothing do not enter the average. The GUI publishes
+the result at the measurement table cadence and holds the last value when
+measurement stops. The result estimates errors on recognized sync words.
+
 The timing path estimates Channel SNR from the aligned power during
 signal and noise intervals. This uses a separate estimate from the
 spectrum noise density. The GUI updates Channel SNR while sync reports
@@ -221,6 +229,10 @@ state, source and destination IDs, and Talker Alias for both timeslots.
 For audio, the decoder assembles 72-bit voice frames and passes them
 through the [decoder plugin ABI](include/dmr/audio_decoder_plugin.h).
 Each accepted audio frame yields 160 mono PCM samples at 8 kHz.
+Plugins with the optional frame statistics entry point can also report
+the number of observed bits and estimated errors. The burst decoder
+combines these counts over the last 120 measured voice frames across
+the received timeslots. The **Voice BER** reading holds during pauses.
 The GUI sends selected PCM through a bounded queue to Qt Multimedia.
 Slot selection affects playback routing, while both slots continue to
 produce reception state. Burst events and measurements are available

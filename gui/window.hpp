@@ -95,6 +95,8 @@ class Window : public QWidget {
     enum Measurement {
         elapsed,
         correlation,
+        sync_ber,
+        voice_ber,
         snr,
         carrier_offset,
         symmetric_inner,
@@ -848,6 +850,16 @@ class Window : public QWidget {
         add(elapsed, tr("Elapsed time"), "s");
         // Discretionary hyphens allow these labels to fit a narrower column.
         add(correlation, tr("Sync corre\u00adlation"));
+        add(sync_ber, tr("Sync BER"), "%");
+        measurement_values[sync_ber]->setObjectName("syncBer");
+        measurement_values[sync_ber]->setToolTip(tr(
+            "Estimated from bit errors in the last 64 accepted DMR sync words. "
+            "Only sync words detected without fallback smoothing are counted."));
+        add(voice_ber, tr("Voice BER"), "%");
+        measurement_values[voice_ber]->setObjectName("voiceBer");
+        measurement_values[voice_ber]->setToolTip(tr(
+            "Estimated from the protected voice bits reported by the audio decoder "
+            "across the last 120 measured frames. Requires a plugin with bit error statistics."));
         add(snr, tr("Channel SNR"), "dB");
         measurement_values[snr]->setObjectName("channelSnr");
         measurement_values[snr]->setToolTip(tr(
@@ -896,6 +908,12 @@ class Window : public QWidget {
             const auto& readings = frame->measurements;
             if (readings.correlation) {
                 measure(correlation, *readings.correlation, 3);
+            }
+            if (readings.sync_ber) {
+                measure(sync_ber, *readings.sync_ber * 100., 2);
+            }
+            if (readings.voice_ber) {
+                measure(voice_ber, *readings.voice_ber * 100., 2);
             }
             if (readings.snr) {
                 measure(snr, *readings.snr, 1);

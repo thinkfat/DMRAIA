@@ -73,6 +73,9 @@ void AudioDecoder::load(const dmr_audio_decoder_format& format)
                 })) {
                 library = handle;
                 api = candidate;
+                decode_with_stats =
+                    reinterpret_cast<decltype(decode_with_stats)>(
+                        dlsym(handle, DMR_AUDIO_DECODER_STATS_ENTRY_V1));
                 return;
             }
             for (auto* stream : streams) {
