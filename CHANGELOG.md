@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.0.0 · 2026-12-07
+
+### Added
+
+- The **Reception** menu offers a receiver selection dialog and a choice
+  of **Raw IQ** or **Channel IQ** capture. The **Audio** menu selects an
+  output device, and a validated configuration editor is available.
+- Select **Root raised cosine (0.2)**, **Raised cosine (0.5)**, or **Bypass**
+  during live reception or IQ replay. Timing and decoding reacquire sync
+  after a switch, and live capture and replay continue.
+- **Sync BER** estimates bit errors in recognized DMR sync words.
+  **Voice BER** estimates errors in protected speech bits with an updated
+  optional decoder plugin. Existing plugins still support audio playback.
+- The analyzer accepts all supported RTL-SDR sample rates and exposes the
+  plot refresh interval in the configuration.
+
+### Changed
+
+- Signal, modulation, and numerical spectrum readings are smoother and
+  refresh at a slower cadence than the plots.
+- The Start button receives keyboard focus on launch.
+- The project source is released under **GPL-3.0-or-later**. Release
+  AppImages include the license text and ship with a matching source
+  archive and a manifest for bundled dependencies.
+- [Receiver.md](Receiver.md) documents the DSP and receiver filter paths.
+  [CodingStyle.md](CodingStyle.md) describes the project’s coding style.
+
 ## v0.0.3 · 2026-12-06
 
 ### Added
