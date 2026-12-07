@@ -138,9 +138,10 @@ and **Reception → Track decision levels** to toggle decision-level tracking.
 Use **Reception → Receive filter** to select **Root raised cosine (0.2)**
 (the default), **Raised cosine (0.5)**, or **Bypass**. The RC option lets you
 compare reception of sources such as ADF7021 hotspots that transmit with
-RC pulse shaping. You can switch during live reception or choose a filter
-before starting a replay. When switching live, the measurement and audio
-decoders reacquire sync. Reception and any active IQ capture continue.
+RC pulse shaping. You can switch during live reception and IQ replay.
+The measurement and audio decoders reacquire sync on the selected path.
+Replay continues from its current position, and any active live IQ
+capture continues through the switch.
 
 The file picker uses the capture's `.txt` sidecar, when present, to select
 the IQ format and profile. Raw replay uses the recorded rate and tuner

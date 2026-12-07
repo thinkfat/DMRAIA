@@ -55,7 +55,6 @@ class Window : public QWidget {
     QAction* receiver_action = nullptr;
     QAction* run_action = nullptr;
     QAction* capture_action = nullptr;
-    QActionGroup* receive_filters = nullptr;
     QMenu* capture_formats = nullptr;
     dmr::IqCaptureFormat capture_format = dmr::IqCaptureFormat::raw;
     QAction* calibrate_action = nullptr;
@@ -393,7 +392,6 @@ class Window : public QWidget {
         freq->setEnabled(live() && !capture.busy());
         open_action->setEnabled(!running);
         receiver_action->setEnabled(!running);
-        receive_filters->setEnabled(!running || live());
         calibrate_action->setEnabled(live() && !running);
         gain_controls(running);
         if (capture.busy()) {
@@ -665,8 +663,8 @@ class Window : public QWidget {
             });
         reception->addSeparator();
         auto* filter_menu = reception->addMenu(tr("Receive filter"));
-        receive_filters = new QActionGroup(filter_menu);
-        receive_filters->setExclusive(true);
+        auto* filter_choices = new QActionGroup(filter_menu);
+        filter_choices->setExclusive(true);
         using dmr::ReceiveFilter;
         const auto legacy_filter = settings.value("gui/rrc_bypass").toBool()
                                        ? ReceiveFilter::bypass
@@ -684,7 +682,7 @@ class Window : public QWidget {
             auto* action = filter_menu->addAction(name);
             action->setObjectName(QLatin1String(object_name));
             action->setCheckable(true);
-            receive_filters->addAction(action);
+            filter_choices->addAction(action);
             action->setChecked(filter == selected_filter);
             connect(action, &QAction::triggered, this, [this, filter] {
                 session.receive_filter = filter;

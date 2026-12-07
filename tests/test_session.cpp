@@ -230,6 +230,17 @@ int main(int argc, char** argv)
     session.selection = 1;
     wait_sample(395000);
     require(!audible(), "Old stereo PCM after returning to mono");
+    const auto before_filter = session.snapshot();
+    require(before_filter->measurements.modulation.symbols > 256,
+            "Missing modulation history before filter switch");
+    session.receive_filter = dmr::ReceiveFilter::rc_05;
+    wait_sample(before_filter->samples + 10000);
+    const auto after_filter = session.snapshot();
+    require(after_filter->measurements.modulation.symbols <
+                    before_filter->measurements.modulation.symbols &&
+                after_filter->bursts >= before_filter->bursts &&
+                after_filter->water_rows >= before_filter->water_rows,
+            "Replay filter switch did not restart timing on the same stream");
     session.stop();
     std::cout << "Session: " << updates
               << " snapshots, 84 TS2 bursts, PCM identical, restart OK\n";

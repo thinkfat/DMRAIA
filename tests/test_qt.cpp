@@ -90,8 +90,8 @@ int main(int argc, char** argv)
     auto* rc = window.findChild<QAction*>("receiveRc");
     if (!device || source->isEnabled() || device->isEnabled() ||
         button->text() != "Stop" || !rrc_bypass || rrc_bypass->isChecked() ||
-        rrc_bypass->isEnabled() || !rrc || !rrc->isChecked() || !rc ||
-        rc->isChecked() || rc->isEnabled()) {
+        !rrc_bypass->isEnabled() || !rrc || !rrc->isChecked() ||
+        !rrc->isEnabled() || !rc || rc->isChecked() || !rc->isEnabled()) {
         return 1;
     }
     if (!tone || !upper_tone || !asymmetry || !sync || !elapsed || !snr ||
@@ -302,18 +302,27 @@ int main(int argc, char** argv)
             app.processEvents();
             auto* start = restored.findChild<QPushButton*>("start");
             auto* restored_rc = restored.findChild<QAction*>("receiveRc");
+            auto* restored_bypass = restored.findChild<QAction*>("rrcBypass");
             if (restored.size() != saved_size ||
                 restored.findChild<QComboBox*>("timeslot")->currentIndex() !=
                     1 ||
                 restored.findChild<QLineEdit*>("inputFile")->text() !=
                     QString::fromLocal8Bit(argv[1]) ||
                 !start || !start->hasFocus() || !restored_rc ||
-                !restored_rc->isChecked() || !restored_rc->isEnabled()) {
+                !restored_bypass || !restored_rc->isChecked() ||
+                !restored_rc->isEnabled()) {
                 return 1;
             }
             QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
             QApplication::sendEvent(QApplication::focusWidget(), &enter);
-            return start->text() == "Stop" && !restored_rc->isEnabled() ? 0 : 1;
+            if (start->text() != "Stop" || !restored_bypass->isEnabled()) {
+                return 1;
+            }
+            restored_bypass->trigger();
+            return start->text() == "Stop" && restored_bypass->isChecked() &&
+                           !restored_rc->isChecked()
+                       ? 0
+                       : 1;
         }
     }
     std::fprintf(stderr, "Qt replay: %s\n", qPrintable(state->text()));

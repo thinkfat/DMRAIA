@@ -183,11 +183,11 @@ replays the same IQ file in all three modes and compares **Relative RMS**,
 tone spread and decoded bursts over the same synchronized interval.
 [MMDVM transmit filter](https://github.com/g4klx/MMDVM/blob/master/DMRTX.cpp#L25-L29) · [MMDVM_HS ADF7021 configuration](https://github.com/juribeparada/MMDVM_HS/blob/master/ADF7021.cpp#L375-L381)
 
-During live reception, filter changes take effect at a channel block
-boundary. Symbol measurements and burst decoding reacquire sync on
-the selected waveform. Switching to or from bypass also changes the
-delay by five symbols. Live IQ capture continues through the switch.
-For replay, select the setting before starting playback.
+During live reception or IQ replay, filter changes take effect at a
+channel block boundary. Symbol measurements and burst decoding reacquire
+sync on the selected waveform. Switching to or from bypass also changes
+the delay by five symbols. Live IQ capture continues through the switch,
+and replay continues from its current position.
 [Session](gui/session.cpp)
 
 ## Symbol timing and modulation measurements
