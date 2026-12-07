@@ -20,17 +20,14 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          sudo sed -i '/^Types: deb$/s/$/ deb-src/' /etc/apt/sources.list.d/ubuntu.sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential ca-certificates cmake curl desktop-file-utils file \
-            libgl-dev librtlsdr2 pulseaudio pulseaudio-utils python3 \
+            libgl-dev librtlsdr2 pulseaudio pulseaudio-utils \
             qmake6 qt6-base-dev qt6-multimedia-dev qt6-tools-dev \
             qt6-tools-dev-tools qt6-l10n-tools qt6-translations-l10n
 
       - name: Build, test and package
-        env:
-          DMR_APPIMAGE_RELEASE_SOURCES: '1'
         run: |
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             version="$GITHUB_REF_NAME"
@@ -65,8 +62,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           appimage="dist/DMR-Analyzer-${TAG}-x86_64.AppImage"
-          files=("$appimage" "$appimage.sha256"
-                 "dist/DMR-Analyzer-${TAG}-source.tar.gz" "dist/SOURCES.md")
+          files=("$appimage" "$appimage.sha256")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}"
           else

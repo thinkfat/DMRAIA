@@ -22,8 +22,7 @@
   refresh at a slower cadence than the plots.
 - The Start button receives keyboard focus on launch.
 - The project source is released under **GPL-3.0-or-later**. Release
-  AppImages include the license text and ship with a matching source
-  archive and a manifest for bundled dependencies.
+  AppImages include the license text.
 - [Receiver.md](Receiver.md) documents the DSP and receiver filter paths.
   [CodingStyle.md](CodingStyle.md) describes the project’s coding style.
 

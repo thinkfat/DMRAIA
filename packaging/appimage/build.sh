@@ -10,16 +10,6 @@ if [[ -n "$version" && ! "$version" =~ ^[A-Za-z0-9][A-Za-z0-9.+_-]*$ ]]; then
     exit 1
 fi
 output_name="DMR-Analyzer${version:+-${version}}-x86_64.AppImage"
-release_sources=${DMR_APPIMAGE_RELEASE_SOURCES:-0}
-if [[ "$release_sources" == 1 ]]; then
-    revision=$(git -C "$repo_dir" rev-parse HEAD)
-    if ! git -C "$repo_dir" diff --quiet "$revision" --; then
-        echo "Commit all tracked changes before building release sources." >&2
-        exit 1
-    fi
-    archive_prefix="DMR-Analyzer${version:+-${version}}"
-    source_name="$archive_prefix-source.tar.gz"
-fi
 work_dir=$(mktemp -d)
 audio_server=
 analyzer=
@@ -119,13 +109,6 @@ if ((i==50)); then
 fi
 echo "AppImage audio stream verified."
 
-if [[ "$release_sources" == 1 ]]; then
-    python3 "$repo_dir/packaging/appimage/package_sources.py" \
-        squashfs-root "$output_name" "$revision" "$source_name" SOURCES.md
-    git -C "$repo_dir" archive --format=tar.gz --prefix="$archive_prefix/" \
-        "$revision" > "$source_name"
-    install -m 644 "$source_name" SOURCES.md "$output_dir/"
-fi
 install -m 755 "$output_name" "$output_dir/$output_name"
 cd "$output_dir"
 sha256sum "$output_name" > "$output_name.sha256"

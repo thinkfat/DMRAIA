@@ -44,13 +44,11 @@ interface. Live reception requires host USB permissions for the RTL-SDR device.
 
 Run the workflow manually to download a test build from the Actions run.
 Pushing a version tag such as `v1.0.0` creates or updates the GitHub Release
-for that tag. The release includes the AppImage, its SHA-256 checksum, an
-archive of the analyzer source used for the build, and a `SOURCES.md`
-manifest with source links for the AppImage runtime and bundled packages.
-The AppImage contains the analyzer's license and README under
-`usr/share/doc/dmr-analyzer/`. The AppImage and source archive filenames
-include the tag. A manual branch build uses the first 12 characters of the
-commit hash. To run the AppImage:
+for that tag with the AppImage and its SHA-256 checksum. The AppImage
+contains the analyzer's license and README under
+`usr/share/doc/dmr-analyzer/`. Release filenames include the tag. A
+manual branch build uses the first 12 characters of the commit hash. To
+run the AppImage:
 
 ```sh
 sha256sum --check DMR-Analyzer-v1.0.0-x86_64.AppImage.sha256
@@ -60,13 +58,11 @@ chmod +x DMR-Analyzer-v1.0.0-x86_64.AppImage
 
 On systems without FUSE support, run it with `--appimage-extract-and-run`.
 
-For a local release build on Ubuntu 24.04, install the workflow dependencies,
-enable the Ubuntu `deb-src` repositories and refresh the APT indexes. Run the
-following from a clean Git checkout:
+For a local AppImage build on Ubuntu 24.04, install the workflow
+dependencies and run:
 
 ```sh
-DMR_APPIMAGE_RELEASE_SOURCES=1 bash packaging/appimage/build.sh \
-    build-appimage dist v1.0.0
+bash packaging/appimage/build.sh build-appimage dist v1.0.0
 ```
 
 ## IQ inputs and CLI replay
