@@ -57,6 +57,18 @@ int main(int argc, char** argv)
     settings.setValue("gui/threshold_dbfs", -42);
     settings.setValue("display/spectrum_bins", 8192);
     settings.setValue("display/spectrum_window", "blackman");
+    const auto bandwidth = display_config::spectrum_bandwidth.key;
+    if (display_config::load(settings).spectrum.bandwidth_hz != 25000) {
+        return 1;
+    }
+    settings.setValue(bandwidth, 48001);
+    if (display_config::load(settings).spectrum.bandwidth_hz != 25000) {
+        return 1;
+    }
+    settings.setValue(bandwidth, 12500);
+    if (display_config::load(settings).spectrum.bandwidth_hz != 12500) {
+        return 1;
+    }
     settings.setValue("display/update_interval_ms", 100);
     settings.sync();
     auto edited = ReceiverConfig::load();

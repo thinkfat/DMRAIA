@@ -23,6 +23,11 @@ struct IntegerSetting {
 };
 inline constexpr IntegerSetting noise_floor{
     "display/noise_floor_dbfs_hz", -110, -300, -51};
+inline constexpr IntegerSetting spectrum_bandwidth{
+    "display/spectrum_bandwidth_hz",
+    dmr::SpectrumConfig::default_bandwidth_hz,
+    1000,
+    dmr::Spectrum::rate};
 inline constexpr IntegerSetting deviation{
     "display/deviation_half_range_hz", 4000, 1, 100000};
 inline constexpr IntegerSetting histogram{
@@ -35,7 +40,8 @@ inline constexpr IntegerSetting interval{
     20,
     1000};
 inline constexpr std::array integers{
-    &interval, &noise_floor, &deviation, &histogram, &eye_traces};
+    &interval, &noise_floor, &spectrum_bandwidth, &deviation, &histogram,
+    &eye_traces};
 inline constexpr std::array<const char*, 5> windows{
     "rectangular", "hann", "hamming", "blackman", "blackman-harris"};
 inline constexpr std::array<int, 6> bins{512, 1024, 2048, 4096, 8192, 16384};
@@ -88,6 +94,7 @@ inline dmr::PowerCalibration calibration(const QSettings& settings)
 inline dmr::SpectrumConfig spectrum(const QSettings& settings)
 {
     dmr::SpectrumConfig config;
+    config.bandwidth_hz = spectrum_bandwidth.load(settings);
     const int size = settings.value(bins_key).toInt();
     if (dmr::SpectrumConfig::valid_bins(size)) {
         config.bins = size;

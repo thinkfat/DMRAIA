@@ -266,7 +266,7 @@ void export_spectrum(const dmr::Spectrum& spec,
          << "\nlast_waterfall_end_48k=" << 4096 * spec.rows << "\n";
     if (spec.metrics) {
         const auto& m = *spec.metrics;
-        info << "obw99_hz=" << m.obw << "\nacp_lower_dbc=" << m.lower_acp
+        info << "obw99_hz=" << m.obw() << "\nacp_lower_dbc=" << m.lower_acp
              << "\nacp_upper_dbc=" << m.upper_acp
              << "\nout_of_channel_dbc=" << m.out_of_channel
              << "\nnoise_floor_dbfs_hz=" << m.noise

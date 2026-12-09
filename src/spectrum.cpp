@@ -169,10 +169,10 @@ Spectrum::Spectrum(bool wideband,
             roots[half - 1 + k] = roots[last_stage + k * (nfft / (2 * half))];
         }
     }
+    const double bandwidth = std::clamp(config.bandwidth_hz, 1, rate);
     for (int j = 0; j <= width; ++j) {
-        edges[j] =
-            int(std::ceil((-12500. + 25000. * j / width) * nfft / rate)) +
-            nfft / 2;
+        const double offset = bandwidth * (double(j) / width - .5);
+        edges[j] = int(std::ceil(offset * nfft / rate)) + nfft / 2;
     }
 }
 void Spectrum::process(const IQ* signal, const IQ* gate, std::size_t count)
@@ -223,7 +223,7 @@ void Spectrum::frame()
         auto& row = waterfall[index];
         auto power = keep_power ? std::make_shared<PowerRow>() : nullptr;
         for (int j = 0; j < width; ++j) {
-            const int start = edges[j];
+            const int start = std::min(edges[j], edges.back() - 1);
             const int end = std::max(start + 1, edges[j + 1]);
             double sum =
                 std::accumulate(psd.begin() + start, psd.begin() + end, 0.);
@@ -317,7 +317,8 @@ void Spectrum::measure()
         return first + df * (j + (p - cumulative[j]) /
                                      (cumulative[j + 1] - cumulative[j]));
     };
-    metrics = BandMetrics{sum > 0 ? percentile(.995) - percentile(.005) : NAN,
+    metrics = BandMetrics{sum > 0 ? percentile(.005) : NAN,
+                          sum > 0 ? percentile(.995) : NAN,
                           db(lower) - db(central),
                           db(upper) - db(central),
                           db(outside) - db(central),

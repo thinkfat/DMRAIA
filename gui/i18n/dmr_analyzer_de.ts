@@ -48,6 +48,10 @@
             <translation>Untergrenze für Wasserfall und Spektrum (dBFS/Hz)</translation>
         </message>
         <message>
+            <source>Spectrum and waterfall bandwidth (Hz)</source>
+            <translation>Bandbreite für Spektrum und Wasserfall (Hz)</translation>
+        </message>
+        <message>
             <source>Deviation half range (Hz)</source>
             <translation>Halber Hubanzeigebereich (Hz)</translation>
         </message>

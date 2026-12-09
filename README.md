@@ -226,7 +226,7 @@ readings. An absolute reading in dBm requires a calibrated receiver. See
 #### Spectrum and RF power
 
 The **channel spectrum** shows power spectral density (PSD) versus frequency
-offset from the tuned channel over ±12.5 kHz. The default 4,096-point FFT
+offset from the tuned channel over ±12.5 kHz by default. The default 4,096-point FFT
 at 48 kS/s uses a Hann window and 50% overlap, with bins about 11.72 Hz apart. The
 display averages up to 12 active windows in linear power and updates every
 second active window. For this gate, a window is active when its mean
@@ -236,6 +236,9 @@ dBFS comes from integrating the PSD over the central 12.5 kHz channel
 below the spectrum use exponential smoothing with a two-second time
 constant and refresh up to four times per second while new active
 spectra are available. They hold their last values during idle periods.
+Solid blue-gray lines mark the channel edges at ±6.25 kHz. Dashed amber
+lines mark the measured OBW99 limits when available. They follow the
+smoothed reading and can be asymmetric about the channel center.
 
 The analyzer uses the channel-filtered spectrum for narrowband IQ files.
 Live reception and raw IQ replay use the wide analysis branch for the
@@ -355,6 +358,7 @@ update_interval_ms=80
 noise_floor_dbfs_hz=-110
 spectrum_bins=4096
 spectrum_window=hann
+spectrum_bandwidth_hz=25000
 histogram_max_count=50
 deviation_half_range_hz=4000
 eye_trace_count=200
@@ -374,6 +378,13 @@ It accepts powers of two from 512 to 16,384. The FFT bin spacing is
 `48000 / spectrum_bins` Hz. Larger FFTs cover a longer interval per
 waterfall row. Missing or invalid FFT settings default to 4096 bins and a
 Hann window. Restart the GUI after editing these settings.
+
+`spectrum_bandwidth_hz` sets the total frequency span shared by the GUI
+spectrum and waterfall. It accepts integers from 1000 to 48000 Hz and
+defaults to 25000 Hz (±12.5 kHz) when missing or invalid. For example,
+`spectrum_bandwidth_hz=12500` displays ±6.25 kHz around the tuned channel.
+The FFT bin spacing and measurement bands are independent of this setting.
+Restart the GUI after changing it.
 
 The display noise floor sets the lower limit for both the spectrum and waterfall. It accepts integer values from −300 to −51 dBFS/Hz. The spectrum upper limit tracks the strongest visible bin with 8 dB of headroom, a minimum 10 dB span and a ceiling of 0 dBFS/Hz. The waterfall upper limit is fixed at −50 dBFS/Hz. The histogram maximum is the number of symbols per bin at the top of the plot. The deviation half-range sets the positive and negative axis limits for both the eye and histogram. The eye overlays up to `eye_trace_count` recent valid traces. Values from 1 to 2000 are accepted. Missing or invalid values use the default of 200.
 

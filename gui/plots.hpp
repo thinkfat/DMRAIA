@@ -25,6 +25,7 @@ class Plots : public QWidget {
     const QColor grid{"#344352"};
     const QColor ink{"#dce8f4"};
     const QColor trace{"#45d2da"};
+    const QColor obw_marker{"#ffb454"};
     static constexpr int panel_margin = 5;
     static constexpr int x_tick_half_width = 23;
     static constexpr int x_axis_title_offset = 25;
@@ -121,7 +122,7 @@ private:
         }
         return 10 * std::log10(std::max(1e-30, sum / count));
     }
-    double spectrum_top() const
+    double spectrum_top(double half_bandwidth) const
     {
         if (!frame || !frame->has_spectrum) {
             return -50;
@@ -129,7 +130,7 @@ private:
         double peak = scale.noise_floor;
         const int bins = int(frame->spectrum.size());
         for (int i = 0; i < bins; ++i) {
-            if (std::abs(dmr::Spectrum::frequency(i, bins)) <= 12500) {
+            if (std::abs(dmr::Spectrum::frequency(i, bins)) <= half_bandwidth) {
                 peak = std::max(peak, double(frame->spectrum[i]));
             }
         }
@@ -197,9 +198,11 @@ protected:
         const auto eye_panel = panel(0, h + 6);
         const auto histogram_panel = panel(w + 6, h + 6);
         p.setClipRegion(plot_contents);
+        const double bandwidth = scale.spectrum.bandwidth_hz;
+        const double half_bandwidth = bandwidth / 2;
         QStringList freq;
-        for (double khz : {-12.5, -6.25, 0., 6.25, 12.5}) {
-            freq << locale().toString(khz);
+        for (int tick = -2; tick <= 2; ++tick) {
+            freq << locale().toString(tick * bandwidth / 4000, 'g', 4);
         }
         // Keep the spectrum geometry and palette in digital units. Apply the
         // calibration only to the values presented on the absolute power scale.
@@ -216,28 +219,29 @@ protected:
         const auto* readings = frame && frame->spectrum_readings
                                    ? &*frame->spectrum_readings
                                    : nullptr;
+        const auto* bands = readings && readings->bands ? &*readings->bands
+                                                        : nullptr;
         QString metrics =
             tr("Channel power (±%L1 kHz)  %2 %3")
                 .arg(6.25)
                 .arg(readings ? format(readings->channel_dbfs + offset, 1)
                               : QStringLiteral("—"),
                      power_unit);
-        if (readings && readings->bands) {
-            const auto& bands = *readings->bands;
+        if (bands) {
             metrics +=
                 tr("\nOBW99 (±10 kHz)  %1 kHz    ACP lower / upper  %2 / %3 dBc"
                    "\nOut-of-channel power (noise-corrected)  %4 dBc")
-                    .arg(format(bands.obw / 1000, 2),
-                         format(bands.lower_acp, 1),
-                         format(bands.upper_acp, 1),
-                         format(bands.out_of_channel, 1));
-            if (bands.floor_limited) {
+                    .arg(format(bands->obw() / 1000, 2),
+                         format(bands->lower_acp, 1),
+                         format(bands->upper_acp, 1),
+                         format(bands->out_of_channel, 1));
+            if (bands->floor_limited) {
                 metrics += "    [" + tr("ACP near noise floor") + "]";
             }
         }
         const int metricFlags =
             Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap;
-        const double top = spectrum_top();
+        const double top = spectrum_top(half_bandwidth);
         const int floor = scale.noise_floor;
         const int first_tick = floor / 10 * 10;
         const int tick_count = (-50 - first_tick) / 10 + 1;
@@ -407,6 +411,61 @@ protected:
                 Qt::AlignCenter,
                 locale().toString(hz) + " Hz");
         }
+        const auto spectrum_x = [&](double hz) {
+            return a.left() + a.width() * (hz + half_bandwidth) / bandwidth;
+        };
+        p.save();
+        p.setClipRect(a, Qt::IntersectClip);
+        const auto marker = [&](double hz) {
+            if (std::abs(hz) <= half_bandwidth) {
+                const double x = spectrum_x(hz);
+                p.drawLine(QPointF(x, a.top()), QPointF(x, a.bottom()));
+            }
+        };
+        p.setPen(QPen(QColor("#9aaec3"), 1));
+        marker(-6250);
+        marker(6250);
+        if (bands) {
+            p.setPen(QPen(obw_marker, 1, Qt::DashLine));
+            marker(bands->obw_lower_hz);
+            marker(bands->obw_upper_hz);
+        }
+        if (frame && frame->has_spectrum) {
+            QPainterPath path;
+            bool first = true;
+            const int bins = int(frame->spectrum.size());
+            for (int i = 0; i < bins; ++i) {
+                double f = dmr::Spectrum::frequency(i, bins);
+                if (std::abs(f) > half_bandwidth) {
+                    continue;
+                }
+                QPointF pos(spectrum_x(f),
+                            a.bottom() - a.height() *
+                                             (frame->spectrum[i] - floor) /
+                                             (top - floor));
+                if (first) {
+                    path.moveTo(pos);
+                    first = false;
+                } else {
+                    path.lineTo(pos);
+                }
+            }
+            p.setPen(trace);
+            p.drawPath(path);
+        }
+        if (bands) {
+            const double center = (bands->obw_lower_hz + bands->obw_upper_hz) / 2;
+            if (std::abs(center) <= half_bandwidth) {
+                const auto label = QStringLiteral("OBW99");
+                const auto font = p.fontMetrics();
+                const double width = font.horizontalAdvance(label);
+                p.setPen(obw_marker);
+                p.drawText(QRectF(spectrum_x(center) - width / 2,
+                                  a.top() + 5, width, font.height()),
+                           Qt::AlignHCenter | Qt::AlignTop, label);
+            }
+        }
+        p.restore();
         if (!frame) {
             return;
         }
@@ -421,32 +480,6 @@ protected:
                 p.drawLine(QPointF(c.x() + pos * c.width(), c.top()),
                            QPointF(c.x() + pos * c.width(), c.bottom()));
             }
-        }
-        if (frame->has_spectrum) {
-            QPainterPath path;
-            bool first = true;
-            const int bins = int(frame->spectrum.size());
-            for (int i = 0; i < bins; ++i) {
-                double f = dmr::Spectrum::frequency(i, bins);
-                if (std::abs(f) > 12500) {
-                    continue;
-                }
-                QPointF pos(a.x() + a.width() * (f + 12500) / 25000,
-                            a.bottom() - a.height() *
-                                             (frame->spectrum[i] - floor) /
-                                             (top - floor));
-                if (first) {
-                    path.moveTo(pos);
-                    first = false;
-                } else {
-                    path.lineTo(pos);
-                }
-            }
-            p.save();
-            p.setClipRect(a);
-            p.setPen(trace);
-            p.drawPath(path);
-            p.restore();
         }
         for (int i = 0; i < 160; ++i) {
             double height =

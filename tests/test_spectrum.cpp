@@ -47,9 +47,33 @@ static void check_fft_options()
         }
     }
 }
+static void check_display_bandwidth()
+{
+    constexpr int bins = 4096;
+    std::vector<dmr::IQ> signal(2 * bins);
+    std::vector<dmr::IQ> gate(signal.size(), {1, 0});
+    for (std::size_t i = 0; i < signal.size(); ++i) {
+        signal[i] =
+            std::polar(.5f, float((i % 32) * 2 * std::acos(-1.) / 32));
+    }
+    const auto window = dmr::FftWindow::rectangular;
+    dmr::Spectrum narrow(false, -75, -110, true, {bins, window, 1000});
+    dmr::Spectrum zoom(false, -75, -110, true, {bins, window, 8000});
+    dmr::Spectrum full(false, -75, -110, true, {bins, window, 48000});
+    for (auto* spec : {&narrow, &zoom, &full}) {
+        spec->process(signal.data(), gate.data(), signal.size());
+    }
+    const auto cropped = narrow.power_by_age(0);
+    check(*std::max_element(cropped->begin(), cropped->end()) < 1e-10);
+    check((*zoom.power_by_age(0))[352] > 1e-3);
+    check((*full.power_by_age(0))[272] > 1e-3);
+    check(zoom.dbfs_hz == full.dbfs_hz &&
+          narrow.channel_dbfs == full.channel_dbfs);
+}
 int main()
 {
     check_fft_options();
+    check_display_bandwidth();
     std::vector<dmr::IQ> signal(16384);
     std::vector<dmr::IQ> gate(signal.size());
     for (std::size_t i = 0; i < signal.size(); ++i) {
@@ -69,6 +93,7 @@ int main()
     std::fill(gate.begin(), gate.end(), dmr::IQ(1, 0));
     spec.process(signal.data(), gate.data(), signal.size());
     auto m = spec.metrics.value();
+    check(m.obw_lower_hz > 1400 && m.obw_upper_hz < 1600 && m.obw() > 0);
     check(std::abs(m.upper_acp + 20) < .001 &&
           std::abs(m.lower_acp + 40) < .001);
     check(std::abs(m.channel) < .001 && !m.floor_limited);

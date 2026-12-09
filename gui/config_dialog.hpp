@@ -162,6 +162,7 @@ public:
         auto* display_form = new QFormLayout(display_page);
         const std::array labels{tr("Update interval (ms)"),
                                 tr("Waterfall and spectrum floor (dBFS/Hz)"),
+                                tr("Spectrum and waterfall bandwidth (Hz)"),
                                 tr("Deviation half range (Hz)"),
                                 tr("Histogram maximum count"),
                                 tr("Eye traces")};

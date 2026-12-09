@@ -19,13 +19,18 @@ public:
     void process(const float* pairs, std::size_t count, std::vector<IQ>& out);
 };
 struct BandMetrics {
-    double obw;
+    double obw_lower_hz;
+    double obw_upper_hz;
     double lower_acp;
     double upper_acp;
     double out_of_channel;
     double noise;
     double channel;
     bool floor_limited;
+    double obw() const
+    {
+        return obw_upper_hz - obw_lower_hz;
+    }
 };
 enum class FftWindow {
     rectangular,
@@ -36,8 +41,10 @@ enum class FftWindow {
 };
 struct SpectrumConfig {
     static constexpr int default_bins = 4096;
+    static constexpr int default_bandwidth_hz = 25000;
     int bins = default_bins;
     FftWindow window = FftWindow::hann;
+    int bandwidth_hz = default_bandwidth_hz;
     static bool valid_bins(int value)
     {
         return value >= 512 && value <= 16384 && (value & (value - 1)) == 0;
