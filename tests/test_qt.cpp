@@ -34,22 +34,25 @@ static bool plot_margins()
 
 int main(int argc, char** argv)
 {
+    const auto fail = [](int line) {
+        std::fprintf(stderr, "Qt replay check failed at test_qt.cpp:%d\n", line);
+        return 1;
+    };
     QTemporaryDir config;
     if (!config.isValid()) {
-        return 1;
+        return fail(__LINE__);
     }
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
     if (!plot_margins()) {
-        return 1;
+        return fail(__LINE__);
     }
     auto initial = ReceiverConfig::load();
     if (initial.rate != 256000 || initial.offset != 96000 || initial.ppm != 0) {
-        return 1;
+        return fail(__LINE__);
     }
-    QSettings settings(config.filePath("dmr-analyzer/receiver.ini"),
-                       QSettings::IniFormat);
+    QSettings settings(ReceiverConfig::config_path(), QSettings::IniFormat);
     settings.setValue("sdr/frequency_correction_ppm", -17);
     settings.setValue("sdr/sample_rate", 1024000);
     settings.setValue("sdr/tuner_offset_hz", 100000);
@@ -59,22 +62,22 @@ int main(int argc, char** argv)
     settings.setValue("display/spectrum_window", "blackman");
     const auto bandwidth = display_config::spectrum_bandwidth.key;
     if (display_config::load(settings).spectrum.bandwidth_hz != 25000) {
-        return 1;
+        return fail(__LINE__);
     }
     settings.setValue(bandwidth, 48001);
     if (display_config::load(settings).spectrum.bandwidth_hz != 25000) {
-        return 1;
+        return fail(__LINE__);
     }
     settings.setValue(bandwidth, 12500);
     if (display_config::load(settings).spectrum.bandwidth_hz != 12500) {
-        return 1;
+        return fail(__LINE__);
     }
     settings.setValue("display/update_interval_ms", 100);
     settings.sync();
     auto edited = ReceiverConfig::load();
     if (edited.rate != 1024000 || edited.offset != 100000 ||
         edited.ppm != -17) {
-        return 1;
+        return fail(__LINE__);
     }
     if (argc != 2) {
         return 2;
@@ -104,19 +107,19 @@ int main(int argc, char** argv)
         button->text() != "Stop" || !rrc_bypass || rrc_bypass->isChecked() ||
         !rrc_bypass->isEnabled() || !rrc || !rrc->isChecked() ||
         !rrc->isEnabled() || !rc || rc->isChecked() || !rc->isEnabled()) {
-        return 1;
+        return fail(__LINE__);
     }
     if (!tone || !upper_tone || !asymmetry || !sync || !elapsed || !snr ||
         !ber || !voice_ber || !gate || !replay_info ||
         replay_info->title() != "Replay information" ||
         ts2->parentWidget() != replay_info ||
         !ts2->alignment().testFlag(Qt::AlignRight)) {
-        return 1;
+        return fail(__LINE__);
     }
     button->click();
     if (!source->isEnabled() || button->text() != "Start" ||
         !rrc_bypass->isEnabled()) {
-        return 1;
+        return fail(__LINE__);
     }
     button->click();
     QElapsedTimer t;
@@ -148,7 +151,7 @@ int main(int argc, char** argv)
             const auto percent =
                 window.locale().toDouble(displayed_ber, &ber_ok);
             if (!measuring || !ber_ok || percent < 0. || percent > 100.) {
-                return 1;
+                return fail(__LINE__);
             }
             last_ber = displayed_ber;
         }
@@ -160,7 +163,7 @@ int main(int argc, char** argv)
                 std::fprintf(
                     stderr,
                     "Channel SNR changed without a valid measurement\n");
-                return 1;
+                return fail(__LINE__);
             }
             last_snr = displayed_snr;
             if (clock_check == ClockCheck::resuming ||
@@ -174,7 +177,7 @@ int main(int argc, char** argv)
         if (measuring && (clock_check == ClockCheck::initial ||
                           clock_check == ClockCheck::resuming)) {
             if (!elapsed_ok || seconds > .2) {
-                return 1;
+                return fail(__LINE__);
             }
             clock_check = clock_check == ClockCheck::initial
                               ? ClockCheck::measuring
@@ -187,7 +190,7 @@ int main(int argc, char** argv)
         }
         if (!measuring && clock_check == ClockCheck::interrupted) {
             if (!elapsed_ok || seconds < .4) {
-                return 1;
+                return fail(__LINE__);
             }
             held_time = elapsed->text();
             hold.start();
@@ -195,7 +198,7 @@ int main(int argc, char** argv)
         }
         if (clock_check == ClockCheck::holding) {
             if (measuring || elapsed->text() != held_time) {
-                return 1;
+                return fail(__LINE__);
             }
             if (hold.elapsed() >= 350) {
                 gate->setValue(threshold);
@@ -214,7 +217,7 @@ int main(int argc, char** argv)
                 !snr_updated_after_resume || last_ber == QStringLiteral("—") ||
                 voice_ber->text() != QStringLiteral("—") || !switched ||
                 !ts2->text().contains("2636678") || window.grab().isNull()) {
-                return 1;
+                return fail(__LINE__);
             }
             bool tone_ok = false;
             bool upper_tone_ok = false;
@@ -228,7 +231,7 @@ int main(int argc, char** argv)
                 upper_tone_value <= 0 || tone->y() != upper_tone->y() ||
                 tone->x() >= upper_tone->x() || !asymmetry_ok ||
                 !tone->alignment().testFlag(Qt::AlignRight)) {
-                return 1;
+                return fail(__LINE__);
             }
             auto* table = tone->parentWidget();
             const auto* table_layout =
@@ -246,11 +249,11 @@ int main(int argc, char** argv)
                     replay_layout->verticalSpacing() ||
                 replay_layout->columnStretch(0) != 1 ||
                 replay_layout->columnStretch(1) != 3) {
-                return 1;
+                return fail(__LINE__);
             }
             const int item = table_layout->indexOf(asymmetry);
             if (item < 0) {
-                return 1;
+                return fail(__LINE__);
             }
             int row;
             int column;
@@ -263,7 +266,7 @@ int main(int argc, char** argv)
                 label_item ? qobject_cast<QLabel*>(label_item->widget())
                            : nullptr;
             if (!description) {
-                return 1;
+                return fail(__LINE__);
             }
             QLabel unbroken(
                 QString(description->text()).remove(QChar::SoftHyphen));
@@ -271,7 +274,7 @@ int main(int argc, char** argv)
             unbroken.setWordWrap(true);
             if (description->minimumSizeHint().width() >=
                 unbroken.minimumSizeHint().width()) {
-                return 1;
+                return fail(__LINE__);
             }
             const auto margins = sidebar->layout()->contentsMargins();
             auto fills_sidebar = [&] {
@@ -284,9 +287,14 @@ int main(int argc, char** argv)
             const int wide_table_width = table->width();
             if (table_layout->horizontalSpacing() != 2 ||
                 table_layout->verticalSpacing() != 1 || !fills_sidebar()) {
-                return 1;
+                return fail(__LINE__);
             }
+#ifdef Q_OS_MACOS
+            // Leave room for the macOS font metrics and scrollbar.
+            window.resize(760, 520);
+#else
             window.resize(680, 520);
+#endif
             app.processEvents();
             const auto* scroll = window.findChild<QScrollArea*>();
             if (!fills_sidebar() || table->width() >= wide_table_width ||
@@ -297,16 +305,16 @@ int main(int argc, char** argv)
                     sidebar->width(),
                     table->width(),
                     scroll ? scroll->horizontalScrollBar()->maximum() : -1);
-                return 1;
+                return fail(__LINE__);
             }
             const QSize saved_size = window.size();
             rrc_bypass->trigger();
             if (!rrc_bypass->isChecked() || rrc->isChecked()) {
-                return 1;
+                return fail(__LINE__);
             }
             rc->trigger();
             if (!rc->isChecked() || rrc_bypass->isChecked()) {
-                return 1;
+                return fail(__LINE__);
             }
             window.close();
             Window restored(QString{});
@@ -323,20 +331,20 @@ int main(int argc, char** argv)
                 !start || !start->hasFocus() || !restored_rc ||
                 !restored_bypass || !restored_rc->isChecked() ||
                 !restored_rc->isEnabled()) {
-                return 1;
+                return fail(__LINE__);
             }
             QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
             QApplication::sendEvent(QApplication::focusWidget(), &enter);
             if (start->text() != "Stop" || !restored_bypass->isEnabled()) {
-                return 1;
+                return fail(__LINE__);
             }
             restored_bypass->trigger();
             return start->text() == "Stop" && restored_bypass->isChecked() &&
                            !restored_rc->isChecked()
                        ? 0
-                       : 1;
+                       : fail(__LINE__);
         }
     }
     std::fprintf(stderr, "Qt replay: %s\n", qPrintable(state->text()));
-    return 1;
+    return fail(__LINE__);
 }

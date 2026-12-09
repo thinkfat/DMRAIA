@@ -121,6 +121,14 @@ bool test_receiver_selection(Window& window, QSettings& settings)
     return asked && start->text() == "Start";
 }
 
+bool capture_failure(int line)
+{
+    std::fprintf(stderr,
+                 "Capture check failed at test_power_calibration.cpp:%d\n",
+                 line);
+    return false;
+}
+
 bool test_capture(Window& window)
 {
     auto* run = window.findChild<QPushButton*>("start");
@@ -139,16 +147,16 @@ bool test_capture(Window& window)
             }
             QThread::msleep(10);
         }
-        return false;
+        return capture_failure(__LINE__);
     };
     if (!run || !capture || !format || !bypass || !rc || !gain ||
         capture->isEnabled() || bypass->isChecked()) {
-        return false;
+        return capture_failure(__LINE__);
     }
     const auto formats = format->actions();
     if (formats.size() != 2 || formats[0]->text() != "Raw IQ" ||
         !formats[0]->isChecked() || formats[1]->text() != "Channel IQ") {
-        return false;
+        return capture_failure(__LINE__);
     }
     const QDir output = QDir::current();
     auto recordings = [&](const QString& extension) {
@@ -159,7 +167,7 @@ bool test_capture(Window& window)
             return capture->isEnabled();
         }) ||
         !bypass->isEnabled() || !rc->isEnabled()) {
-        return false;
+        return capture_failure(__LINE__);
     }
     auto switch_during_capture = [&](const QString& extension,
                                      QAction* filter) {
@@ -174,7 +182,7 @@ bool test_capture(Window& window)
     capture->click();
     if (gain->isEnabled() || format->menuAction()->isEnabled() ||
         capture->text() != "Stop capture") {
-        return false;
+        return capture_failure(__LINE__);
     }
     if (!wait([&] {
             const auto files = recordings("cu8");
@@ -182,14 +190,14 @@ bool test_capture(Window& window)
                    QFileInfo(output.filePath(files.front())).size() > 8192;
         }) ||
         !switch_during_capture("cu8", bypass)) {
-        return false;
+        return capture_failure(__LINE__);
     }
     capture->click();
     if (!wait([&] {
             return capture->text() == "Start capture";
         }) ||
         run->text() != "Stop") {
-        return false;
+        return capture_failure(__LINE__);
     }
     const auto first = output.filePath(recordings("cu8").front());
     QFile data(first);
@@ -197,7 +205,7 @@ bool test_capture(Window& window)
     if (!data.open(QIODevice::ReadOnly) || data.size() % 2 ||
         data.read(2) != QByteArray::fromHex("9080") ||
         !sidecar.open(QIODevice::ReadOnly)) {
-        return false;
+        return capture_failure(__LINE__);
     }
     const auto info = sidecar.readAll();
     if (!info.contains("format=cu8\n") ||
@@ -206,20 +214,20 @@ bool test_capture(Window& window)
         !info.contains("tuner_offset_hz=96000\n") ||
         !info.contains("rf_gain_db=19.2\n") ||
         !info.contains("if_gain_db=30\n")) {
-        return false;
+        return capture_failure(__LINE__);
     }
 
     if (!format->menuAction()->isEnabled()) {
-        return false;
+        return capture_failure(__LINE__);
     }
     formats[1]->trigger();
     if (!formats[1]->isChecked() || formats[0]->isChecked()) {
-        return false;
+        return capture_failure(__LINE__);
     }
     capture->click();
     if (format->menuAction()->isEnabled() ||
         capture->text() != "Stop capture") {
-        return false;
+        return capture_failure(__LINE__);
     }
     if (!wait([&] {
             const auto files = recordings("cf32");
@@ -227,12 +235,12 @@ bool test_capture(Window& window)
                    QFileInfo(output.filePath(files.front())).size() > 8192;
         }) ||
         !switch_during_capture("cf32", rc) || bypass->isChecked()) {
-        return false;
+        return capture_failure(__LINE__);
     }
     run->click();
     if (capture->isEnabled() || capture->text() != "Start capture" ||
         recordings("cu8").size() != 1 || recordings("cf32").size() != 1) {
-        return false;
+        return capture_failure(__LINE__);
     }
 
     const auto channel_file = output.filePath(recordings("cf32").front());
@@ -241,13 +249,13 @@ bool test_capture(Window& window)
     if (!channel_data.open(QIODevice::ReadOnly) ||
         channel_data.size() % (2 * sizeof(float)) ||
         !channel_sidecar.open(QIODevice::ReadOnly) || !data.seek(0)) {
-        return false;
+        return capture_failure(__LINE__);
     }
     const auto channel_info = channel_sidecar.readAll();
     if (!channel_info.contains("format=cf32\ninput_profile=channel\n") ||
         !channel_info.contains("sample_rate=64000\n") ||
         !channel_info.contains("source_sample_rate=300000\n")) {
-        return false;
+        return capture_failure(__LINE__);
     }
 
     // Both captures restart the deterministic USB fixture at the same sample.
@@ -262,7 +270,7 @@ bool test_capture(Window& window)
     const auto size = qsizetype(expected.size() * sizeof(float));
     if (channel_data.read(size) !=
         QByteArray(reinterpret_cast<const char*>(expected.data()), size)) {
-        return false;
+        return capture_failure(__LINE__);
     }
 
     auto replays = [&](const QString& filename, int source_index) {
@@ -327,9 +335,15 @@ bool displays_offset(dmr::Session& session, std::optional<double> expected)
 
 int main(int argc, char** argv)
 {
+    const auto fail = [](int line, int result) {
+        std::fprintf(stderr,
+                     "Calibration check failed at test_power_calibration.cpp:%d\n",
+                     line);
+        return result;
+    };
     QTemporaryDir config;
     if (!config.isValid()) {
-        return 1;
+        return fail(__LINE__, 1);
     }
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
@@ -340,14 +354,14 @@ int main(int argc, char** argv)
     Window window(QString{});
     window.show();
     if (!test_configuration(window, settings)) {
-        return 12;
+        return fail(__LINE__, 12);
     }
     if (!run_dialogs(window, true) ||
         !settings.allKeys().filter("power_calibration/").isEmpty()) {
-        return 1;
+        return fail(__LINE__, 1);
     }
     if (!run_dialogs(window, false)) {
-        return 1;
+        return fail(__LINE__, 1);
     }
     settings.sync();
 
@@ -368,56 +382,56 @@ int main(int argc, char** argv)
         std::fprintf(stderr,
                      "Unexpected RF sweep result. Saved %zu gains.\n",
                      input.power_offsets.size());
-        return 1;
+        return fail(__LINE__, 1);
     }
 
     const auto offset = input.power_offsets.begin()->second;
     dmr::Session session;
     session.start(input);
     if (!displays_offset(session, offset)) {
-        return 2;
+        return fail(__LINE__, 2);
     }
     session.if_gain = 21;
     if (!displays_offset(session, {})) {
-        return 3;
+        return fail(__LINE__, 3);
     }
     session.if_gain = 30;
     if (!displays_offset(session, offset)) {
-        return 4;
+        return fail(__LINE__, 4);
     }
     session.rf_gain = 250;
     if (!displays_offset(session, {})) {
-        return 5;
+        return fail(__LINE__, 5);
     }
     session.rf_gain = 192;
     if (!displays_offset(session, offset)) {
-        return 6;
+        return fail(__LINE__, 6);
     }
     session.bandwidth = input.bandwidth + 500;
     if (!displays_offset(session, {})) {
-        return 7;
+        return fail(__LINE__, 7);
     }
     session.bandwidth = input.bandwidth;
     if (!displays_offset(session, offset)) {
-        return 8;
+        return fail(__LINE__, 8);
     }
     session.frequency = input.rtl.channel + 12500;
     if (!displays_offset(session, {})) {
-        return 9;
+        return fail(__LINE__, 9);
     }
     session.stop();
     QTemporaryDir capture_dir;
     const auto previous = QDir::currentPath();
     if (!capture_dir.isValid() || !QDir::setCurrent(capture_dir.path())) {
-        return 10;
+        return fail(__LINE__, 10);
     }
     const bool captured = test_capture(window);
     QDir::setCurrent(previous);
     if (!captured) {
-        return 11;
+        return fail(__LINE__, 11);
     }
     if (!test_receiver_selection(window, settings)) {
-        return 13;
+        return fail(__LINE__, 13);
     }
     return 0;
 }

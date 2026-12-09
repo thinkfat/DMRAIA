@@ -3,6 +3,7 @@
 #include "analyzer.hpp"
 #include "dsp_stage.hpp"
 #include "raw_frontend.hpp"
+#include "thread_name.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -11,7 +12,6 @@
 #include <cstddef>
 #include <fstream>
 #include <functional>
-#include <pthread.h>
 
 namespace dmr {
 namespace {
@@ -146,7 +146,7 @@ class PlotWorker {
     std::thread thread;
     void loop()
     {
-        pthread_setname_np(pthread_self(), "dmr-plots");
+        name_current_thread("dmr-plots");
         try {
             for (;;) {
                 std::unique_ptr<PlotJob> job;
@@ -377,7 +377,7 @@ std::size_t Session::take_audio(int16_t* dst, std::size_t n, int channels)
 }
 void Session::run(const InputProfile& p)
 {
-    pthread_setname_np(pthread_self(), "dmr-rf");
+    name_current_thread("dmr-rf");
     const bool raw = p.rate != 64000;
     std::ifstream file;
     std::unique_ptr<RtlInput> rtl;

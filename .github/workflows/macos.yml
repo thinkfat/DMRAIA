@@ -1,0 +1,165 @@
+name: macOS build and test
+
+on:
+  push:
+    branches: [macos]
+    tags: ['v[0-9]*']
+  pull_request:
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'CMakeLists.txt'
+      - 'gui/**'
+      - 'include/**'
+      - 'native/**'
+      - 'packaging/macos/**'
+      - 'src/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      QT_VERSION: '6.10.3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          brew install qtbase qtmultimedia qttools
+          python3 -m venv "$RUNNER_TEMP/dmr-python"
+          "$RUNNER_TEMP/dmr-python/bin/python" -m pip install numpy
+
+      - name: Configure
+        run: |
+          cmake -S . -B build-macos \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
+            -DPython3_EXECUTABLE="$RUNNER_TEMP/dmr-python/bin/python" \
+            -DDMR_BUILD_GUI=ON \
+            -DDMR_REFERENCE_DIR="$GITHUB_WORKSPACE/tests/reference"
+
+      - name: Build
+        run: cmake --build build-macos --parallel 3
+
+      - name: Run unit tests and IQ replay
+        env:
+          DMR_AUDIO_DECODER_DIR: ''
+        run: |
+          ctest --test-dir build-macos --parallel 3 --output-on-failure \
+            --output-junit "$RUNNER_TEMP/dmr-ctest.xml"
+
+      - name: Archive the macOS binaries
+        run: |
+          output="$RUNNER_TEMP/DMR-Analyzer-macOS-arm64"
+          mkdir -p "$output"
+          install -m 755 build-macos/dmr_analyzer build-macos/dmr_replay "$output/"
+          install -m 644 LICENSE "$output/"
+          tar -czf "$output.tar.gz" -C "$RUNNER_TEMP" "${output##*/}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DMR-Analyzer-macOS-arm64
+          path: ${{ runner.temp }}/DMR-Analyzer-macOS-arm64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Report test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "dmr-ctest.xml"
+          if report.is_file():
+              for test in ET.parse(report).iter("testcase"):
+                  if test.find("failure") is not None:
+                      output = (test.findtext("system-out") or "")[-4000:]
+                      output = output.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                      print(f"::error title={test.attrib['name']}::{output}")
+          PY
+
+      - name: Install packaging dependencies
+        if: github.event_name != 'pull_request'
+        run: |
+          brew install librtlsdr
+          python3 -m venv "$RUNNER_TEMP/qt-tools"
+          "$RUNNER_TEMP/qt-tools/bin/pip" install aqtinstall==3.3.0
+          "$RUNNER_TEMP/qt-tools/bin/aqt" install-qt mac desktop "$QT_VERSION" \
+            clang_64 -m qtmultimedia qtshadertools -O "$RUNNER_TEMP/Qt"
+          echo "QT_DIR=$RUNNER_TEMP/Qt/$QT_VERSION/macos" >> "$GITHUB_ENV"
+
+      - name: Build the application bundle
+        if: github.event_name != 'pull_request'
+        run: |
+          cmake -S . -B build-bundle -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_PREFIX_PATH="$QT_DIR" \
+            -DDMR_BUILD_GUI=ON -DDMR_MACOS_BUNDLE=ON -DBUILD_TESTING=OFF
+          cmake --build build-bundle --parallel 3 --target dmr_analyzer
+
+      - name: Build the disk image
+        if: github.event_name != 'pull_request'
+        run: |
+          version="${GITHUB_SHA:0:12}"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="$GITHUB_REF_NAME"
+          fi
+          log="$RUNNER_TEMP/dmr-dmg.log"
+          if bash -x packaging/macos/build-dmg.sh "build-bundle/DMR Analyzer.app" \
+            "$RUNNER_TEMP/macos-dist" "$version" > "$log" 2>&1; then
+            cat "$log"
+          else
+            cat "$log"
+            python3 - "$log" <<'PY'
+          import sys
+          from pathlib import Path
+
+          text = Path(sys.argv[1]).read_text(errors="replace")[-4000:]
+          text = text.replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+          print(f"::error title=macOS disk image packaging::{text}")
+          PY
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: DMR-Analyzer-macOS-arm64-dmg
+          path: ${{ runner.temp }}/macos-dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: release-assets-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: DMR-Analyzer-macOS-arm64-dmg
+          path: dist
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          dmg="dist/DMR-Analyzer-${TAG}-macOS-arm64.dmg"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$dmg" "$dmg.sha256"
+          else
+            gh release create "$TAG" "$dmg" "$dmg.sha256" --verify-tag --generate-notes
+          fi

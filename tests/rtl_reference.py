@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
 
 import numpy as np
@@ -15,12 +16,13 @@ def test_rtl(binary, root, session, with_audio):
 
     folder = root / "rtl"
     folder.mkdir()
-    lib = folder / "librtlsdr.so.0"
+    macos = sys.platform == "darwin"
+    lib = folder / ("librtlsdr.0.dylib" if macos else "librtlsdr.so.0")
     subprocess.run(
         [
             os.environ.get("CXX", "c++"),
             "-std=c++17",
-            "-shared",
+            "-dynamiclib" if macos else "-shared",
             "-fPIC",
             "-pthread",
             Path(__file__).with_name("rtl_fixture.cpp"),
@@ -40,7 +42,7 @@ def test_rtl(binary, root, session, with_audio):
             ).tofile(f)
     env = {
         **os.environ,
-        "LD_LIBRARY_PATH": str(folder),
+        ("DYLD_LIBRARY_PATH" if macos else "LD_LIBRARY_PATH"): str(folder),
         "RTL_FIXTURE_IQ": str(iq),
     }
     if session:

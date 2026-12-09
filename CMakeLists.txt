@@ -49,9 +49,17 @@ if(BUILD_TESTING)
 endif()
 
 option(DMR_BUILD_GUI "Build the Qt 6 Widgets and Multimedia analyzer" OFF)
+option(DMR_MACOS_BUNDLE "Build the macOS analyzer as an application bundle" OFF)
 if(DMR_BUILD_GUI)
     find_package(Qt6 6.2 REQUIRED COMPONENTS Widgets Multimedia LinguistTools)
     add_executable(dmr_analyzer gui/main.cpp gui/session.cpp gui/power_calibration.cpp src/rtl_input.cpp)
+    if(APPLE AND DMR_MACOS_BUNDLE)
+        set_target_properties(dmr_analyzer PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_BUNDLE_NAME "DMR Analyzer"
+            MACOSX_BUNDLE_GUI_IDENTIFIER org.thinkfat.DMRAIA
+            OUTPUT_NAME "DMR Analyzer")
+    endif()
     target_link_libraries(dmr_analyzer PRIVATE dmr_core Qt6::Widgets Qt6::Multimedia Threads::Threads ${CMAKE_DL_LIBS})
     qt6_add_translation(DMR_QM_FILES gui/i18n/dmr_analyzer_de.ts)
     qt6_add_resources(dmr_analyzer dmr_translations
@@ -65,8 +73,13 @@ if(DMR_BUILD_GUI)
         target_link_libraries(test_power_calibration PRIVATE dmr_core Qt6::Widgets Qt6::Multimedia Threads::Threads ${CMAKE_DL_LIBS})
         add_dependencies(test_power_calibration rtl_calibration_fixture)
         add_test(NAME power_calibration COMMAND test_power_calibration)
+        if(APPLE)
+            set(DMR_TEST_LIBRARY_PATH DYLD_LIBRARY_PATH)
+        else()
+            set(DMR_TEST_LIBRARY_PATH LD_LIBRARY_PATH)
+        endif()
         set_tests_properties(power_calibration PROPERTIES ENVIRONMENT
-            "QT_QPA_PLATFORM=offscreen;LD_LIBRARY_PATH=$<TARGET_FILE_DIR:rtl_calibration_fixture>;RTL_FIXTURE_MODE=calibration;DMR_AUDIO_DECODER_DIR=" TIMEOUT 20)
+            "QT_QPA_PLATFORM=offscreen;${DMR_TEST_LIBRARY_PATH}=$<TARGET_FILE_DIR:rtl_calibration_fixture>;RTL_FIXTURE_MODE=calibration;DMR_AUDIO_DECODER_DIR=" TIMEOUT 20)
     endif()
     if(BUILD_TESTING AND DMR_REFERENCE_DIR)
         add_executable(test_qt tests/test_qt.cpp gui/session.cpp gui/power_calibration.cpp src/rtl_input.cpp)

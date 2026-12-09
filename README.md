@@ -65,6 +65,32 @@ dependencies and run:
 bash packaging/appimage/build.sh build-appimage dist v1.0.0
 ```
 
+### macOS development builds
+
+The [macOS workflow](.github/workflows/macos.yml) builds the CLI and Qt
+analyzer on Apple Silicon. It runs the unit tests, IQ replay reference,
+and RTL-SDR fixture tests. It uses Xcode, CMake, Homebrew's Qt 6 packages,
+and Python with NumPy. Hardware reception and audio output can be tested
+on a Mac with a connected receiver and audio device.
+
+After a successful run, sign in to GitHub and download
+**DMR-Analyzer-macOS-arm64** from the run's **Artifacts** section. Open the
+downloaded ZIP and extract the enclosed `.tar.gz` to get the two
+executables. The GUI development build uses Homebrew's Qt libraries and
+runs from Terminal:
+
+```sh
+brew install qtbase qtmultimedia
+cd DMR-Analyzer-macOS-arm64
+./dmr_analyzer
+```
+
+The workflow also builds an Apple Silicon disk image containing the
+DMR Analyzer application with Qt and the RTL-SDR libraries. Development
+images appear under **Artifacts**. Pushing a version tag publishes
+`DMR-Analyzer-<tag>-macOS-arm64.dmg` and its SHA-256 checksum on the
+GitHub Release. The app uses an ad-hoc signature for these builds.
+
 ## IQ inputs and CLI replay
 
 The default input is centered, channel-filtered IQ at 64 kS/s. Each sample is a headerless pair of interleaved I and Q values in IEEE 754 little-endian float32.

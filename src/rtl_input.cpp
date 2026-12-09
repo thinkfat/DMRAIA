@@ -1,4 +1,5 @@
 #include "rtl_input.hpp"
+#include "thread_name.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,7 +13,6 @@
 #include <map>
 #include <mutex>
 #include <numeric>
-#include <pthread.h>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -23,15 +23,26 @@ struct rtlsdr_dev;
 using Dev = rtlsdr_dev*;
 using Callback = void (*)(unsigned char*, uint32_t, void*);
 struct Library {
-    void* handle = dlopen("librtlsdr.so.0", RTLD_NOW | RTLD_LOCAL);
+    void* handle = nullptr;
     Library()
     {
-        if (!handle) {
-            handle = dlopen("librtlsdr.so.2", RTLD_NOW | RTLD_LOCAL);
+#if defined(__APPLE__)
+        constexpr const char* names[] = {
+            "@executable_path/../Frameworks/librtlsdr.dylib",
+            "librtlsdr.0.dylib",
+            "librtlsdr.dylib",
+            "/opt/homebrew/lib/librtlsdr.dylib",
+        };
+#else
+        constexpr const char* names[] = {"librtlsdr.so.0", "librtlsdr.so.2"};
+#endif
+        for (auto name : names) {
+            handle = dlopen(name, RTLD_NOW | RTLD_LOCAL);
+            if (handle) {
+                return;
+            }
         }
-        if (!handle) {
-            throw std::runtime_error(dlerror());
-        }
+        throw std::runtime_error(dlerror());
     }
     ~Library()
     {
@@ -273,7 +284,7 @@ struct RtlInput::Impl {
     void start_stream()
     {
         worker = std::thread([this] {
-            pthread_setname_np(pthread_self(), "dmr-usb");
+            name_current_thread("dmr-usb");
             int result = async(dev.get(), callback, this, 16, transfer);
             std::lock_guard<std::mutex> lock(mx);
             usb_status = result;

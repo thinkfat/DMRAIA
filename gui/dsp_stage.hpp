@@ -1,10 +1,11 @@
 #pragma once
+#include "thread_name.hpp"
+
 #include <condition_variable>
 #include <deque>
 #include <exception>
 #include <functional>
 #include <mutex>
-#include <pthread.h>
 #include <thread>
 #include <utility>
 
@@ -33,7 +34,7 @@ public:
     template <class Process>
     DspStage(const char* name, Process process)
         : thread([this, name, process = std::move(process)]() mutable {
-              pthread_setname_np(pthread_self(), name);
+              name_current_thread(name);
               try {
                   for (;;) {
                       std::unique_lock<std::mutex> lock(mutex);

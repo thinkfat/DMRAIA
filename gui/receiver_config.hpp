@@ -27,6 +27,10 @@ struct ReceiverConfig {
     }
     static QString config_path()
     {
+        const auto config_home = qEnvironmentVariable("XDG_CONFIG_HOME");
+        if (QDir::isAbsolutePath(config_home)) {
+            return QDir(config_home).filePath("dmr-analyzer/receiver.ini");
+        }
         return QStandardPaths::writableLocation(
                    QStandardPaths::GenericConfigLocation) +
                "/dmr-analyzer/receiver.ini";
