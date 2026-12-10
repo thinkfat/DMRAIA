@@ -457,6 +457,22 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>DMR-Luftschnittstellenanalysator %1</translation>
         </message>
         <message>
+            <source>Analyzes DMR 4FSK signals from a live RTL-SDR receiver or recorded IQ files.</source>
+            <translation>Analysiert DMR-4FSK-Signale direkt von einem RTL-SDR-Empfänger oder aus IQ-Aufzeichnungen.</translation>
+        </message>
+        <message>
+            <source>Written by %1</source>
+            <translation>Entwickelt von %1</translation>
+        </message>
+        <message>
+            <source>Copyright © %1 %2</source>
+            <translation>Copyright © %1 %2</translation>
+        </message>
+        <message>
+            <source>Licensed under GPL-3.0-or-later.</source>
+            <translation>Lizenziert unter GPL-3.0-or-later.</translation>
+        </message>
+        <message>
             <source>Measurements</source>
             <translation>Messwerte</translation>
         </message>

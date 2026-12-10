@@ -751,11 +751,18 @@ class Window : public QWidget {
             ->setObjectName("editConfiguration");
         menu->addMenu(tr("&Help"))
             ->addAction(tr("About DMR Analyzer"), this, [this] {
+                const auto author = QStringLiteral("Matthias Welwarsky");
                 QMessageBox::about(
                     this,
                     tr("About DMR Analyzer"),
                     tr("DMR Air Interface Analyzer %1")
-                        .arg(QCoreApplication::applicationVersion()));
+                            .arg(QCoreApplication::applicationVersion()) +
+                        "\n\n" +
+                        tr("Analyzes DMR 4FSK signals from a live RTL-SDR "
+                           "receiver or recorded IQ files.") +
+                        "\n\n" + tr("Written by %1").arg(author) + "\n" +
+                        tr("Copyright © %1 %2").arg("2026", author) + "\n" +
+                        tr("Licensed under GPL-3.0-or-later."));
             });
     }
     void open_iq_file()
