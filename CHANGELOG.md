@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.0.1 · 2026-12-10
+
+### Added
+
+- The spectrum and waterfall share a configurable frequency span.
+  Set `spectrum_bandwidth_hz` in the display settings.
+- The spectrum marks the channel edges at ±6.25 kHz and labels the
+  measured OBW99 limits when available.
+- The About dialog includes a description, author, copyright, and license.
+- GitHub Actions builds and tests the analyzer on Apple Silicon. Version
+  tags publish an arm64 macOS disk image and its SHA-256 checksum
+  alongside the Linux AppImage.
+
 ## v1.0.0 · 2026-12-07
 
 ### Added
