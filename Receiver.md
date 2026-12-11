@@ -100,6 +100,8 @@ gate is closed. The GUI uses a matching calibration offset to present power
 in dBm and density in dBm/Hz. The underlying trigger and DSP still use
 the digital IQ scale. See [Spectrum and RF power](README.md#spectrum-and-rf-power)
 and [Power calibration](README.md#power-calibration) for measurement definitions.
+The OBW99 readout clears when an active FFT measurement is noise-limited.
+The next valid OBW99 value starts a fresh average.
 
 ## FM demodulation and RRC pulse shaping
 

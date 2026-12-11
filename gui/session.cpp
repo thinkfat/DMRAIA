@@ -53,8 +53,13 @@ void smooth_spectrum(SpectrumReadings& average,
     }
     auto& bands = *average.bands;
     const auto& next = *spectrum.metrics;
-    smooth(bands.obw_lower_hz, next.obw_lower_hz);
-    smooth(bands.obw_upper_hz, next.obw_upper_hz);
+    if (std::isfinite(next.obw())) {
+        smooth(bands.obw_lower_hz, next.obw_lower_hz);
+        smooth(bands.obw_upper_hz, next.obw_upper_hz);
+    } else {
+        bands.obw_lower_hz = next.obw_lower_hz;
+        bands.obw_upper_hz = next.obw_upper_hz;
+    }
     smooth(bands.lower_acp, next.lower_acp);
     smooth(bands.upper_acp, next.upper_acp);
     smooth(bands.out_of_channel, next.out_of_channel);

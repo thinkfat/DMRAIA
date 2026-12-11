@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <random>
 #include <stdexcept>
 
 #define check(value)                                                           \
@@ -70,10 +71,46 @@ static void check_display_bandwidth()
     check(zoom.dbfs_hz == full.dbfs_hz &&
           narrow.channel_dbfs == full.channel_dbfs);
 }
+static void check_obw_near_noise_floor()
+{
+    constexpr int bins = dmr::SpectrumConfig::default_bins;
+    std::vector<dmr::IQ> signal(8 * bins);
+    // Keep the activity gate open to expose noise-limited measurements.
+    const std::vector<dmr::IQ> gate(signal.size(), {1, 0});
+    for (float amplitude : {0.f, .015f, .125f}) {
+        std::mt19937 random(17);
+        std::uniform_real_distribution<float> noise(-.01f, .01f);
+        for (std::size_t i = 0; i < signal.size(); ++i) {
+            const auto tone =
+                std::polar(amplitude, float((i % 32) * 2 * std::acos(-1.) / 32));
+            const float real = noise(random);
+            const float imag = noise(random);
+            signal[i] = tone + dmr::IQ(real, imag);
+        }
+        dmr::Spectrum spectrum(true);
+        spectrum.process(signal.data(), gate.data(), signal.size());
+        const auto& metrics = spectrum.metrics.value();
+        check(std::isfinite(metrics.channel));
+        if (amplitude < .1f) {
+            check(std::isnan(metrics.obw()));
+        } else {
+            check(metrics.obw_lower_hz > 1400 && metrics.obw_upper_hz < 1600 &&
+                  metrics.obw() > 0);
+            for (auto& sample : signal) {
+                sample *= .001f;
+            }
+            dmr::Spectrum attenuated(true);
+            attenuated.process(signal.data(), gate.data(), signal.size());
+            check(std::abs(attenuated.metrics.value().obw() - metrics.obw()) <
+                  .01);
+        }
+    }
+}
 int main()
 {
     check_fft_options();
     check_display_bandwidth();
+    check_obw_near_noise_floor();
     std::vector<dmr::IQ> signal(16384);
     std::vector<dmr::IQ> gate(signal.size());
     for (std::size_t i = 0; i < signal.size(); ++i) {

@@ -274,7 +274,7 @@ a separate synchronized wideband file.
 
 | Measurement | What it means |
 | --- | --- |
-| **OBW99** (kHz) | The span between the 0.5% and 99.5% cumulative power points, after noise subtraction and within ±10 kHz of the channel center. It describes the width containing the middle 99% of the power in that search band. Energy outside the search band does not enter the calculation. |
+| **OBW99** (kHz) | The span between the 0.5% and 99.5% cumulative power points within ±10 kHz. The noise baseline and residual are estimated from bins 18.75–19.5 kHz on both sides. If the estimated residual after noise subtraction reaches 1% of the corrected power in the search band, the GUI shows a dash and hides the OBW99 markers. The CLI reports `nan` for that reading. |
 | **ACP lower and upper** (dBc) | The total power in each adjacent 12.5 kHz band divided by the central channel power. The lower band runs from −18.75 to −6.25 kHz and the upper band from +6.25 to +18.75 kHz. These readings include noise and any other signals present in the adjacent bands. More negative values mean less adjacent power relative to the channel. |
 | **Out-of-channel power, noise-corrected** (dBc) | The sum of both adjacent bands after subtracting the estimated noise density from each bin and clipping negative results to zero. It is expressed relative to the central channel power. It covers the two measured adjacent bands. |
 | **Noise density** (dBFS/Hz) | The median PSD in the side regions 20.5–22 kHz from the channel center. The analyzer uses it for noise subtraction and exports it in `spectrum.txt`. A signal in either side region can bias this estimate. |

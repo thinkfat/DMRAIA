@@ -267,15 +267,27 @@ void Spectrum::frame()
 void Spectrum::measure()
 {
     std::vector<double> noise;
+    std::vector<double> obw_noise;
     for (int i = 0; i < nfft; ++i) {
-        if (std::abs(frequency(i)) >= 20500 &&
-            std::abs(frequency(i)) <= 22000) {
+        const double offset = std::abs(frequency(i));
+        if (offset >= 20500 && offset <= 22000) {
             noise.push_back(avg[i]);
         }
+        // Keep the OBW reference away from the wide filter's transition.
+        if (offset >= 18750 && offset <= 19500) {
+            obw_noise.push_back(avg[i]);
+        }
     }
-    std::sort(noise.begin(), noise.end());
-    double floor =
-        (noise[(noise.size() - 1) / 2] + noise[noise.size() / 2]) / 2;
+    const auto median = [](std::vector<double>& bins) {
+        std::sort(bins.begin(), bins.end());
+        return (bins[(bins.size() - 1) / 2] + bins[bins.size() / 2]) / 2;
+    };
+    const double floor = median(noise);
+    const double obw_floor = median(obw_noise);
+    double obw_noise_residual = 0;
+    for (double psd : obw_noise) {
+        obw_noise_residual += std::max(0., psd - obw_floor);
+    }
     double central = 0;
     double lower = 0;
     double upper = 0;
@@ -303,7 +315,7 @@ void Spectrum::measure()
             if (cumulative.empty()) {
                 first = f;
             }
-            sum += corrected;
+            sum += std::max(0., avg[i] - obw_floor) * df;
             cumulative.push_back(sum);
         }
     }
@@ -317,8 +329,14 @@ void Spectrum::measure()
         return first + df * (j + (p - cumulative[j]) /
                                      (cumulative[j + 1] - cumulative[j]));
     };
-    metrics = BandMetrics{sum > 0 ? percentile(.005) : NAN,
-                          sum > 0 ? percentile(.995) : NAN,
+    // Clamping leaves positive noise fluctuations in the integral. Reject
+    // the width when that residual can account for the full excluded 1%.
+    constexpr double obw_tail = .005;
+    const double residual =
+        obw_noise_residual / obw_noise.size() * cumulative.size() * df;
+    const bool obw_valid = sum > 0 && residual < 2 * obw_tail * sum;
+    metrics = BandMetrics{obw_valid ? percentile(obw_tail) : NAN,
+                          obw_valid ? percentile(1 - obw_tail) : NAN,
                           db(lower) - db(central),
                           db(upper) - db(central),
                           db(outside) - db(central),
