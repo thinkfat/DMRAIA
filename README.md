@@ -94,6 +94,65 @@ GitHub Release. The app uses an ad-hoc signature for these builds.
 
 ## IQ inputs and CLI replay
 
+### Generate synthetic M17 test IQ
+
+The standalone fixture generator takes a speech WAV and produces a synthetic
+M17 voice transmission at 48 kS/s. It needs Python 3.10 or later, NumPy,
+SciPy, and a shared [Codec 2](https://github.com/drowe67/codec2) library with
+3200-bit/s encoding. Use `--codec2-library PATH` if the library is outside
+the system loader's search path.
+
+```sh
+python3 tools/m17_wav_to_iq.py speech.wav m17-clean.cf32 \
+    --source N0CALL --destination '@ALL'
+python3 tools/m17_wav_to_iq.py speech.wav m17-noisy.cf32 \
+    --source N0CALL --offset-hz 350 --noise-dbfs -50 --seed 17
+```
+
+The output is headerless little-endian complex float32 (interleaved I/Q).
+Its `.txt` sidecar records the sample rate, generator options, expected
+link setup frame, stream frame count and hashes. Noise power is in dBFS
+relative to unit complex magnitude. The default carrier amplitude is 0.5
+and each end has 50 ms of idle samples. Use the same input and dependency
+versions to reproduce a fixture byte for byte.
+
+For a mono WAV containing an existing M17 discriminator signal, use
+`--mode baseband --hz-per-full-scale HZ` to set the deviation represented
+by a normalized sample value of 1. The generator resamples the waveform
+and applies FM directly. Use the M17 CLI receiver below to replay either
+kind of fixture.
+
+Run the generator tests from the repository root with
+`python3 -m unittest discover -s tests -p test_m17_wav_to_iq.py`.
+The symbol checks use reference digests from
+[m17-conformance v0.1.0](https://github.com/M17-Project/m17-conformance/releases/tag/v0.1.0).
+
+### Receive M17 in the CLI
+
+Enable the experimental M17 receiver with CMake. Configuration downloads
+the pinned libm17 revision, which supplies the frame decoder and CRC.
+
+```sh
+cmake -S . -B build-m17 -DDMR_BUILD_M17=ON
+cmake --build build-m17 --target dmr_replay
+build-m17/dmr_replay m17-clean.cf32 --protocol m17 --channel-rate 48000 \
+    --events m17-events.csv
+```
+
+For centered Channel IQ, select 48000 or 64000 samples per second.
+The default is 64000. Raw IQ and RTL-SDR use the existing channel
+front end. M17 defaults to an RRC receive filter with a roll-off of
+0.5. Use `--rx-filter bypass` to compare with unfiltered demodulation.
+
+The CSV records the first synchronization symbol on the 48 kS/s clock,
+the estimated discriminator offset, the sync correlation, and polarity.
+Each Link Setup Frame carries a CRC status. Rows with a valid CRC also
+include source and destination callsigns, TYPE, and the full LSF in hex.
+This receiver stage covers link setup in the CLI. M17 stream frames,
+audio, and GUI integration are planned separately.
+
+### Analyzer IQ input formats
+
 The default input is centered, channel-filtered IQ at 64 kS/s. Each sample is a headerless pair of interleaved I and Q values in IEEE 754 little-endian float32.
 
 ```sh

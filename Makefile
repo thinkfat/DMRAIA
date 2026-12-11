@@ -4,7 +4,7 @@ CFLAGS ?= -O2
 CPPFLAGS += -Isrc -Inative -Inative/voice -Iinclude
 CXXFLAGS += -std=c++17 -MMD -MP
 CFLAGS += -MMD -MP
-CORE := src/raw_frontend.cpp src/spectrum.cpp src/modulation.cpp src/slot_state.cpp src/frontend.cpp native/analyzer.cpp native/voice/decoder.cpp native/voice/audio_decoder.cpp
+CORE := src/raw_frontend.cpp src/spectrum.cpp src/modulation.cpp src/slot_state.cpp src/frontend.cpp src/m17_receiver.cpp native/analyzer.cpp native/voice/decoder.cpp native/voice/audio_decoder.cpp
 OBJS := $(addprefix build-make/,$(CORE:.cpp=.o))
 all: build-make/dmr_replay
 build-make/%.o: %.cpp

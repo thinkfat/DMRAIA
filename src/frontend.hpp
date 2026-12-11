@@ -7,7 +7,8 @@ namespace dmr {
 enum class ReceiveFilter {
     rrc,
     rc_05,
-    bypass
+    bypass,
+    rrc_05
 };
 
 struct ChannelBlock {
@@ -16,15 +17,19 @@ struct ChannelBlock {
     std::vector<float> hz;
     std::vector<float> power;
 };
-// Each instance owns one continuous, centered cf32 IQ stream at 64 kS/s.
+// Each instance owns one continuous, centered cf32 IQ stream.
 class ChannelFrontend {
 public:
-    explicit ChannelFrontend(ReceiveFilter filter = ReceiveFilter::rrc);
+    explicit ChannelFrontend(ReceiveFilter filter = ReceiveFilter::rrc,
+                             int input_rate = 64000);
     void set_receive_filter(ReceiveFilter filter);
     void
     process(const float* interleaved, std::size_t pairs, ChannelBlock& out);
 
 private:
+    void filter_sample(float hz, float power, ChannelBlock& out);
+    const int input_rate;
+    const float hz_scale;
     const float* filter_taps = nullptr;
     float prev_i = 0;
     float prev_q = 0;

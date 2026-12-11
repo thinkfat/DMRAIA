@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
+#include <stdexcept>
 #include <utility>
 
 namespace dmr {
@@ -31,10 +32,37 @@ const std::array<float, 101> rc_taps = [] {
     }
     return taps;
 }();
+
+const std::array<float, 101> rrc_05_taps = [] {
+    constexpr double pi = 3.14159265358979323846;
+    std::array<float, 101> taps{};
+    taps[50] = .5 + 2 / pi;
+    for (int i = 1; i <= 50; ++i) {
+        const double t = i / 10.;
+        const double value =
+            i == 5 ? (1 + 2 / pi) / (2 * std::sqrt(2.))
+                   : (std::sin(pi * t / 2) + 2 * t * std::cos(1.5 * pi * t)) /
+                         (pi * t * (1 - 4 * t * t));
+        taps[50 - i] = taps[50 + i] = value;
+    }
+    // At ten samples per symbol, use the matched-filter gain for unit
+    // symbol amplitudes after the transmit and receive filters.
+    const double scale = std::sqrt(
+        10 * std::inner_product(taps.begin(), taps.end(), taps.begin(), 0.));
+    for (auto& tap : taps) {
+        tap /= scale;
+    }
+    return taps;
+}();
 }
 
-ChannelFrontend::ChannelFrontend(ReceiveFilter filter)
+ChannelFrontend::ChannelFrontend(ReceiveFilter filter, int rate)
+    : input_rate(rate),
+      hz_scale(rate == 64000 ? 10185.9163578813f : 7639.43726841098f)
 {
+    if (rate != 64000 && rate != 48000) {
+        throw std::invalid_argument("Channel IQ rate must be 48000 or 64000");
+    }
     set_receive_filter(filter);
 }
 
@@ -50,7 +78,29 @@ void ChannelFrontend::set_receive_filter(ReceiveFilter filter)
     case ReceiveFilter::bypass:
         filter_taps = nullptr;
         break;
+    case ReceiveFilter::rrc_05:
+        filter_taps = rrc_05_taps.data();
+        break;
     }
+}
+
+void ChannelFrontend::filter_sample(float hz, float power, ChannelBlock& out)
+{
+    out.fm48.push_back(hz);
+    // Keep both histories current so switching paths needs no warmup.
+    history[filter_write] = history[filter_write + 101] = hz;
+    filter_write = (filter_write + 1) % 101;
+    const float delayed_power = std::exchange(delay[delay_write], power);
+    delay_write = (delay_write + 1) % 50;
+    if (filter_taps) {
+        hz = std::inner_product(history.begin() + filter_write,
+                                history.begin() + filter_write + 101,
+                                filter_taps,
+                                0.f);
+        power = delayed_power;
+    }
+    out.hz.push_back(hz);
+    out.power.push_back(power);
 }
 
 void ChannelFrontend::process(const float* iq,
@@ -67,9 +117,13 @@ void ChannelFrontend::process(const float* iq,
         float re = i * prev_i + q * prev_q;
         float im = q * prev_i - i * prev_q;
         float freq =
-            (im == 0 && re == 0) ? 0 : std::atan2(im, re) * 10185.9163578813f;
+            (im == 0 && re == 0) ? 0 : std::atan2(im, re) * hz_scale;
         prev_i = i;
         prev_q = q;
+        if (input_rate == 48000) {
+            filter_sample(freq, i * i + q * q, out);
+            continue;
+        }
         out.fm64.push_back(freq);
         // The resampler waits one sample beyond the 44-sample dot product.
         // Evaluate before writing that lookahead sample. Mirrored rings keep FIRs contiguous.
@@ -84,21 +138,7 @@ void ChannelFrontend::process(const float* iq,
             phase += 4;
             until_output = phase / 3;
             phase %= 3;
-            out.fm48.push_back(h);
-            // Keep both histories current so switching paths needs no warmup.
-            history[filter_write] = history[filter_write + 101] = h;
-            filter_write = (filter_write + 1) % 101;
-            const float delayed_power = std::exchange(delay[delay_write], p);
-            delay_write = (delay_write + 1) % 50;
-            if (filter_taps) {
-                h = std::inner_product(history.begin() + filter_write,
-                                       history.begin() + filter_write + 101,
-                                       filter_taps,
-                                       0.f);
-                p = delayed_power;
-            }
-            out.hz.push_back(h);
-            out.power.push_back(p);
+            filter_sample(h, p, out);
         }
         fm[write] = fm[write + 44] = freq;
         mag[write] = mag[write + 44] = i * i + q * q;

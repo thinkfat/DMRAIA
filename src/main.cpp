@@ -2,6 +2,7 @@
 #include "decoder.h"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
+#include "m17_receiver.hpp"
 #include "modulation.hpp"
 #include "raw_frontend.hpp"
 #include "rtl_input.hpp"
@@ -48,10 +49,12 @@ struct Options {
     std::vector<int> blocks{4096};
     int slot = 2;
     int raw_rate = 0;
+    std::optional<int> channel_rate;
+    bool m17 = false;
     std::optional<int> tuner_offset;
     std::optional<int> channel_bw;
     std::string raw_format;
-    dmr::ReceiveFilter receive_filter = dmr::ReceiveFilter::rrc;
+    std::optional<dmr::ReceiveFilter> receive_filter;
 };
 int integer(const std::string& s, int low, int high)
 {
@@ -93,12 +96,24 @@ Options parse(int argc, char** argv)
         if (opt == "--rx-filter") {
             if (value == "rrc-0.2") {
                 o.receive_filter = dmr::ReceiveFilter::rrc;
+            } else if (value == "rrc-0.5") {
+                o.receive_filter = dmr::ReceiveFilter::rrc_05;
             } else if (value == "rc-0.5") {
                 o.receive_filter = dmr::ReceiveFilter::rc_05;
             } else if (value == "bypass") {
                 o.receive_filter = dmr::ReceiveFilter::bypass;
             } else {
                 throw std::runtime_error("Invalid receive filter: " + value);
+            }
+        } else if (opt == "--protocol") {
+            if (value != "dmr" && value != "m17") {
+                throw std::runtime_error("Expected protocol dmr or m17");
+            }
+            o.m17 = value == "m17";
+        } else if (opt == "--channel-rate") {
+            o.channel_rate = integer(value, 48000, 64000);
+            if (*o.channel_rate != 48000 && *o.channel_rate != 64000) {
+                throw std::runtime_error("Channel IQ rate must be 48000 or 64000");
             }
         } else if (opt == "--channel-hz" && o.live) {
             o.live->channel = integer(value, 1, 2000000000);
@@ -161,6 +176,18 @@ Options parse(int argc, char** argv)
     }
     if (o.events.empty()) {
         throw std::runtime_error("--events is required");
+    }
+    if ((o.raw_rate || o.live) && o.channel_rate) {
+        throw std::runtime_error("--channel-rate is for Channel IQ replay");
+    }
+    if (!o.m17 && (o.channel_rate == 48000 ||
+                   o.receive_filter == dmr::ReceiveFilter::rrc_05)) {
+        throw std::runtime_error("48 kS/s Channel IQ and RRC 0.5 require M17 mode");
+    }
+    if (o.m17 && (!o.wav.empty() || !o.states.empty() ||
+                  !o.measurements.empty() || !o.checkpoints.empty())) {
+        throw std::runtime_error(
+            "M17 currently supports link setup events and spectrum export");
     }
     if (!o.wide_iq.empty() && o.spectrum.empty()) {
         throw std::runtime_error("--wide-iq requires --spectrum DIR");
@@ -290,12 +317,18 @@ void replay(const Options& o)
             throw std::runtime_error("Cannot open IQ: " + o.input.string());
         }
     }
+    std::optional<dmr::M17Receiver> m17;
     std::unique_ptr<void, decltype(&dmr_voice_destroy)> voice(
-        dmr_voice_create(!o.wav.empty()), dmr_voice_destroy);
-    if (!voice) {
-        throw std::bad_alloc();
+        nullptr, dmr_voice_destroy);
+    if (o.m17) {
+        m17.emplace();
+    } else {
+        voice.reset(dmr_voice_create(!o.wav.empty()));
+        if (!voice) {
+            throw std::bad_alloc();
+        }
+        dmr_voice_select(voice.get(), o.slot);
     }
-    dmr_voice_select(voice.get(), o.slot);
     std::unique_ptr<OutputFile> wav;
     if (!o.wav.empty()) {
         if (!dmr_voice_has_audio(voice.get())) {
@@ -409,12 +442,33 @@ void replay(const Options& o)
                 std::make_unique<OutputFile>(o.checkpoints / name));
         }
     }
-    std::string header = "sample_48k,slot,pattern\n";
+    const std::string header =
+        m17 ? "sample_48k,frame,crc_ok,source,destination,type,offset_hz,"
+              "correlation,inverted,lsf_hex\n"
+            : "sample_48k,slot,pattern\n";
     events.write(header.data(), header.size());
-    dmr::ChannelFrontend frontend(o.receive_filter);
+    const int channel_rate = o.channel_rate.value_or(64000);
+    const auto receive_filter = o.receive_filter.value_or(
+        m17 ? dmr::ReceiveFilter::rrc_05 : dmr::ReceiveFilter::rrc);
+    dmr::ChannelFrontend frontend(receive_filter, channel_rate);
+    const auto spectrum_iq = [&](dmr::IQResampler& resampler,
+                                 const float* input, std::size_t count,
+                                 std::vector<dmr::IQ>& out) {
+        if (channel_rate == 64000) {
+            resampler.process(input, count, out);
+        } else {
+            out.resize(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                out[i] = {input[2 * i], input[2 * i + 1]};
+            }
+        }
+    };
     dmr::ChannelBlock block;
     dmr::Analyzer timing;
     dmr::Output output;
+    std::vector<dmr::M17LinkSetup> link_setup;
+    uint64_t valid_links = 0;
+    uint64_t rejected_links = 0;
     std::size_t max_block = *std::max_element(o.blocks.begin(), o.blocks.end());
     std::vector<float> iq(2 * max_block);
     std::vector<float> channel64;
@@ -508,7 +562,7 @@ void replay(const Options& o)
             }
         }
         if (spectrum) {
-            channel_resampler.process(channel, pairs, channel48);
+            spectrum_iq(channel_resampler, channel, pairs, channel48);
             if (raw) {
                 wide_resampler.process(wide64.data(), pairs, wide48);
             }
@@ -517,7 +571,7 @@ void replay(const Options& o)
                                bytes)) {
                     throw std::runtime_error("Wideband IQ incomplete");
                 }
-                wide_resampler.process(wide_raw.data(), bytes / 8, wide48);
+                spectrum_iq(wide_resampler, wide_raw.data(), bytes / 8, wide48);
             }
             spectrum->process((raw || wide.is_open()) ? wide48.data()
                                                       : channel48.data(),
@@ -525,6 +579,31 @@ void replay(const Options& o)
                               channel48.size());
         }
         frontend.process(channel, pairs, block);
+        if (m17) {
+            m17->process(block.hz.data(), block.power.data(), block.hz.size(),
+                         link_setup);
+            for (const auto& link : link_setup) {
+                valid_links += link.crc_ok;
+                rejected_links += !link.crc_ok;
+                const auto type = link.crc_ok ? std::to_string(link.type) : "";
+                if (std::fprintf(
+                        events.stream, "%llu,lsf,%d,%s,%s,%s,%.6g,%.6g,%d,%s\n",
+                        static_cast<unsigned long long>(link.sync_sample),
+                        int(link.crc_ok), link.source.c_str(),
+                        link.destination.c_str(), type.c_str(),
+                        link.offset_hz, link.correlation, int(link.inverted),
+                        link.lsf_hex.c_str()) < 0) {
+                    throw std::runtime_error("M17 event write failed");
+                }
+            }
+            samples += block.hz.size();
+            if (receiver) {
+                dsp_total += std::chrono::duration<double>(
+                                 std::chrono::steady_clock::now() - started)
+                                 .count();
+            }
+            continue;
+        }
         timing.process(
             block.hz.data(), block.power.data(), block.hz.size(), output);
         syncs += std::count_if(
@@ -666,11 +745,16 @@ void replay(const Options& o)
     for (auto& f : dumps) {
         f->complete = true;
     }
-    std::cout << "samples48=" << samples << " syncs=" << syncs
-              << " symbols=" << symbols << " eyes=" << eyes
-              << " slot_events=" << slots
-              << " voice_bursts=" << dmr_voice_bursts(voice.get())
-              << " pcm=" << pcm << "\n";
+    if (m17) {
+        std::cout << "samples48=" << samples << " m17_lsf=" << valid_links
+                  << " m17_lsf_bad_crc=" << rejected_links << "\n";
+    } else {
+        std::cout << "samples48=" << samples << " syncs=" << syncs
+                  << " symbols=" << symbols << " eyes=" << eyes
+                  << " slot_events=" << slots
+                  << " voice_bursts=" << dmr_voice_bursts(voice.get())
+                  << " pcm=" << pcm << "\n";
+    }
     if (!rx_error.empty()) {
         throw std::runtime_error(rx_error);
     }
@@ -685,6 +769,8 @@ int main(int argc, char** argv)
                "[--block-size N[,M,...]] [--raw-rate SAMPLES_PER_SECOND [--raw-format cf32|cu8] [--tuner-offset Hz] [--channel-bw Hz]] [--rx-filter rrc-0.2|rc-0.5|bypass] [--spectrum DIR [--wide-iq WIDE.cf32]] [--measurements DIR] [--slot-states OUT.csv] [--checkpoints DIR]\n"
                "--rrc-bypass is an alias for --rx-filter bypass.\n"
                "Raw rates: 225001–300000 or 900001–3200000 S/s\n";
+        std::cout << "M17: add --protocol m17 [--channel-rate 48000|64000]"
+                     " [--rx-filter rrc-0.5|bypass]. Exports LSF events.\n";
         return 0;
     }
     try {
