@@ -304,7 +304,8 @@ FFT size. The color scale maps PSD to color with labeled 10 dB ticks.
 Select **View → 3D Waterfall** during reception or replay to show the same
 history as a perspective surface. Frequency runs from left to right, the
 newest rows are in front, and both height and color represent PSD on the
-waterfall scale. The surface uses OpenGL 3.2. The 2D view is the default.
+waterfall scale. The surface uses OpenGL 3.2 and 2×2 supersampling to reduce
+shimmer as fine detail moves across pixels. The 2D view is the default.
 
 In the 2D view, hover over populated history to measure the mean PSD in a 10 × 10
 screen-pixel area. The measurement clips at the edges, averages in linear

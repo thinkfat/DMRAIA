@@ -2,11 +2,14 @@
 #include "session.hpp"
 
 #include <QOpenGLContext>
+#include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions_3_2_Core>
 #include <QOpenGLShaderProgram>
 #include <QOpenGLWidget>
 #include <QSurfaceFormat>
 
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -14,6 +17,9 @@
 class Waterfall3D : public QOpenGLWidget, protected QOpenGLFunctions_3_2_Core {
     std::shared_ptr<const dmr::DisplayFrame> frame;
     std::unique_ptr<QOpenGLShaderProgram> program;
+    std::unique_ptr<QOpenGLFramebufferObject> supersample_buffer;
+    QSize supersample_size;
+    GLint max_buffer_size = 0;
     QMetaObject::Connection context_cleanup;
     GLuint mesh = 0;
     GLuint indices = 0;
@@ -30,6 +36,8 @@ class Waterfall3D : public QOpenGLWidget, protected QOpenGLFunctions_3_2_Core {
             return;
         }
         makeCurrent();
+        supersample_buffer.reset();
+        supersample_size = {};
         glDeleteTextures(1, &levels);
         glDeleteTextures(1, &palette);
         glDeleteBuffers(1, &indices);
@@ -47,6 +55,7 @@ public:
         surface.setVersion(3, 2);
         surface.setProfile(QSurfaceFormat::CoreProfile);
         surface.setDepthBufferSize(24);
+        surface.setSamples(0);
         return surface;
     }
 
@@ -155,6 +164,11 @@ protected:
         glTexImage1D(GL_TEXTURE_1D, 0, GL_RGB8, colors.size(), 0, GL_RGB,
                      GL_UNSIGNED_BYTE, colors.data());
         glActiveTexture(GL_TEXTURE0);
+        GLint max_texture = 0;
+        GLint max_depth = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture);
+        glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &max_depth);
+        max_buffer_size = std::min(max_texture, max_depth);
         dirty = true;
     }
 
@@ -163,6 +177,41 @@ protected:
         if (!program) {
             return;
         }
+        std::array<GLint, 4> viewport{};
+        glGetIntegerv(GL_VIEWPORT, viewport.data());
+        const QSize target_size(viewport[2], viewport[3]);
+        const QSize render_size = target_size * 2;
+        if (render_size != supersample_size) {
+            supersample_buffer.reset();
+            supersample_size = render_size;
+            if (!render_size.isEmpty() && render_size.width() <= max_buffer_size &&
+                render_size.height() <= max_buffer_size) {
+                supersample_buffer = std::make_unique<QOpenGLFramebufferObject>(
+                    render_size, QOpenGLFramebufferObject::Depth);
+            }
+        }
+        const GLuint target = defaultFramebufferObject();
+        if (!supersample_buffer || !supersample_buffer->bind()) {
+            glBindFramebuffer(GL_FRAMEBUFFER, target);
+            draw_surface();
+            return;
+        }
+
+        glViewport(0, 0, render_size.width(), render_size.height());
+        draw_surface();
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, supersample_buffer->handle());
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target);
+        // At exactly 2:1, linear filtering averages four subpixel samples.
+        glBlitFramebuffer(0, 0, render_size.width(), render_size.height(),
+                          0, 0, target_size.width(), target_size.height(),
+                          GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    }
+
+private:
+    void draw_surface()
+    {
         glClearColor(9.f / 255, 16.f / 255, 30.f / 255, 1.f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         if (!frame || !frame->water_rows) {
