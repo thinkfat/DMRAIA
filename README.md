@@ -24,7 +24,8 @@ ctest --test-dir build --output-on-failure
 build/dmr_replay --help
 ```
 
-For the GUI, install Qt 6.2 or later with Widgets, Multimedia and Linguist Tools, then enable the GUI target:
+For the GUI, install Qt 6.2 or later with Widgets, Multimedia, OpenGL Widgets
+and Linguist Tools, then enable the GUI target:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDMR_BUILD_GUI=ON
@@ -293,13 +294,19 @@ segment. Long transmissions with few pauses can leave the noise estimate stale.
 #### Waterfall
 
 The **waterfall** shows recent PSD versus frequency and time, including
-reception pauses. Frequency is on the horizontal axis and the newest row is
-at the top. Each of the 512 columns averages its FFT bins in linear power.
+reception pauses. Frequency is on the horizontal axis. In the 2D view,
+new rows appear at the bottom and scroll upward. Each of the 512 columns
+averages its FFT bins in linear power.
 With the default FFT size, rows are spaced by 85.33 ms and the display
 holds about 20 seconds of history. The time axis follows the configured
 FFT size. The color scale maps PSD to color with labeled 10 dB ticks.
 
-Hover over populated history to measure the mean PSD in a 10 × 10
+Select **View → 3D Waterfall** during reception or replay to show the same
+history as a perspective surface. Frequency runs from left to right, the
+newest rows are in front, and both height and color represent PSD on the
+waterfall scale. The surface uses OpenGL 3.2. The 2D view is the default.
+
+In the 2D view, hover over populated history to measure the mean PSD in a 10 × 10
 screen-pixel area. The measurement clips at the edges, averages in linear
 power, then converts to the displayed density unit and marks the result on
 the color scale.

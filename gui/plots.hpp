@@ -1,5 +1,6 @@
 #pragma once
 #include "session.hpp"
+#include "waterfall_3d.hpp"
 
 #include <QCoreApplication>
 #include <QImage>
@@ -9,6 +10,7 @@
 #include <QPainterPath>
 #include <QRegion>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 
 #include <algorithm>
@@ -20,6 +22,9 @@ class Plots : public QWidget {
     std::shared_ptr<const dmr::DisplayFrame> frame;
     QImage water;
     QImage eye;
+    Waterfall3D waterfall_3d{this};
+    bool waterfall_3d_enabled = false;
+    QRect waterfall_area;
     const QColor border{"#0c1320"};
     const QColor bg{"#101823"};
     const QColor grid{"#344352"};
@@ -32,6 +37,17 @@ class Plots : public QWidget {
     static constexpr int x_axis_title_height = 19;
     static constexpr int x_axis_title_bottom =
         x_axis_title_offset + x_axis_title_height;
+    static const QList<QRgb>& waterfall_colors()
+    {
+        static const auto colors = [] {
+            QList<QRgb> result;
+            for (const auto& rgb : dmr::Spectrum::palette()) {
+                result.append(qRgb(rgb[0], rgb[1], rgb[2]));
+            }
+            return result;
+        }();
+        return colors;
+    }
     QRectF axes(QPainter& p,
                 QRectF panel,
                 const QString& title,
@@ -82,6 +98,8 @@ public:
     explicit Plots(dmr::PlotScale scale)
         : scale(scale)
     {
+        // Qt chooses the native surface when the main window first opens.
+        waterfall_3d.hide();
         setMouseTracking(true);
     }
 
@@ -99,7 +117,7 @@ private:
         double sum = 0;
         int count = 0;
         for (int y = -5; y < 5; ++y) {
-            double v = (std::floor(cursor_point->y()) + y + .5 - area.top()) /
+            double v = (area.bottom() - (std::floor(cursor_point->y()) + y + .5)) /
                        area.height();
             if (v < 0 || v >= 1) {
                 continue;
@@ -138,6 +156,26 @@ private:
     }
 
 public:
+    bool set_waterfall_3d(bool enabled)
+    {
+        if (enabled) {
+            waterfall_3d.setGeometry(waterfall_area);
+            waterfall_3d.set_frame(frame);
+            waterfall_3d.show();
+            if (!waterfall_3d.ready()) {
+                waterfall_3d.hide();
+                waterfall_3d.set_frame({});
+                return false;
+            }
+        } else {
+            waterfall_3d.hide();
+            waterfall_3d.set_frame({});
+        }
+        waterfall_3d_enabled = enabled;
+        update();
+        return true;
+    }
+
     void set(std::shared_ptr<const dmr::DisplayFrame> next)
     {
         if (frame == next) {
@@ -157,13 +195,16 @@ public:
                     QImage::Format_RGB32);
             }
             if (frame->water_rows) {
-                water = QImage(
-                    reinterpret_cast<const uchar*>(frame->water_pixels.data()),
-                    512,
-                    int(frame->water_rows),
-                    512 * 4,
-                    QImage::Format_RGB32);
+                water = QImage(frame->water_levels.data(),
+                               dmr::Spectrum::width,
+                               int(frame->water_rows),
+                               dmr::Spectrum::width,
+                               QImage::Format_Indexed8);
+                water.setColorTable(waterfall_colors());
             }
+        }
+        if (waterfall_3d_enabled) {
+            waterfall_3d.set_frame(frame);
         }
         update();
     }
@@ -305,22 +346,33 @@ protected:
                                        scale.spectrum.bins /
                                        double(dmr::Spectrum::rate);
         QStringList ages;
-        for (double seconds : {0., history_seconds / 2, history_seconds}) {
-            ages << locale().toString(std::round(seconds * 10) / 10) + " s";
+        if (!waterfall_3d_enabled) {
+            for (double seconds : {history_seconds, history_seconds / 2, 0.}) {
+                ages << locale().toString(std::round(seconds * 10) / 10) + " s";
+            }
         }
         auto b = axes(p,
                       waterfall_panel,
-                      tr("Waterfall"),
+                      waterfall_3d_enabled ? tr("3D Waterfall") : tr("Waterfall"),
                       tr("Channel offset (kHz)"),
                       freq,
                       ages,
                       footer);
+        if (b.toRect() != waterfall_area) {
+            waterfall_area = b.toRect();
+            if (waterfall_3d_enabled) {
+                QTimer::singleShot(0, this, [this] {
+                    if (waterfall_3d_enabled) {
+                        waterfall_3d.setGeometry(waterfall_area);
+                    }
+                });
+            }
+        }
         static const QImage legend = [] {
-            auto colors = dmr::Spectrum::palette();
-            QImage bar(256, 1, QImage::Format_RGB32);
+            QImage bar(256, 1, QImage::Format_Indexed8);
+            bar.setColorTable(waterfall_colors());
             for (int i = 0; i < 256; ++i) {
-                bar.setPixel(
-                    i, 0, qRgb(colors[i][0], colors[i][1], colors[i][2]));
+                bar.setPixel(i, 0, i);
             }
             return bar;
         }();
@@ -347,11 +399,11 @@ protected:
                        Qt::AlignCenter,
                        waterfall_label(db));
         }
-        QRectF populated(b.left(),
-                         b.top(),
-                         b.width(),
-                         b.height() * water.height() / dmr::Spectrum::history);
-        auto level = hover_level(populated);
+        const double populated_height =
+            b.height() * water.height() / dmr::Spectrum::history;
+        const QRectF populated(b.left(), b.bottom() - populated_height,
+                               b.width(), populated_height);
+        auto level = waterfall_3d_enabled ? std::nullopt : hover_level(populated);
         QString readout = density_unit;
         if (level) {
             double x = level_x(*level);
@@ -470,8 +522,12 @@ protected:
             return;
         }
         p.fillRect(b, QColor(9, 16, 30));
-        if (!water.isNull()) {
-            p.drawImage(populated, water);
+        if (!waterfall_3d_enabled && !water.isNull()) {
+            p.save();
+            p.translate(populated.bottomLeft());
+            p.scale(1, -1);
+            p.drawImage(QRectF(QPointF(), populated.size()), water);
+            p.restore();
         }
         if (!eye.isNull()) {
             p.drawImage(c, eye);

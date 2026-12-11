@@ -39,7 +39,7 @@ endif
 -include $(OBJS:.o=.d) build-make/src/rtl_input.d build-make/src/main.d build-make/tests/test_raw.d build-make/tests/test_spectrum.d build-make/tests/test_modulation.d build-make/tests/test_slots.d build-make/tests/test_core.d build-make/tests/test_frontend.d
 .PHONY: all test
 
-QT_PACKAGES := Qt6Widgets Qt6Multimedia
+QT_PACKAGES := Qt6Widgets Qt6Multimedia Qt6OpenGLWidgets
 QT_LRELEASE ?= $(shell pkg-config --variable=bindir Qt6Core)/lrelease
 QT_RCC ?= $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
 gui: build-make/dmr_analyzer

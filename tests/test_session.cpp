@@ -97,7 +97,7 @@ int main(int argc, char** argv)
     uint64_t measured_symbols = 0;
     uint64_t pos = 0;
     std::shared_ptr<const dmr::DisplayFrame> held;
-    std::vector<uint32_t> previous_water;
+    std::vector<uint8_t> previous_water;
     bool delayed_gui_checked = false;
     session.start(p);
     while (session.running()) {
@@ -113,13 +113,13 @@ int main(int argc, char** argv)
         if (held && !delayed_gui_checked) {
             require(frame && frame->samples > held->samples + 48000,
                     "Display did not catch up");
-            require(held->water_pixels == previous_water,
+            require(held->water_levels == previous_water,
                     "Snapshot mutated during painting");
             delayed_gui_checked = true;
         }
         if (!held && frame && frame->samples >= 180000) {
             held = frame;
-            previous_water = frame->water_pixels;
+            previous_water = frame->water_levels;
         }
         if (frame && pos != frame->samples) {
             // The final snapshot is published even when the interval has not elapsed.
@@ -153,7 +153,7 @@ int main(int argc, char** argv)
     auto end = session.snapshot();
     require(session.state() == "End of file" && end, "Replay did not finish");
     require(delayed_gui_checked && updates > 95 && end->water_rows == 231 &&
-                end->water_pixels.size() == 231 * 512 &&
+                end->water_levels.size() == 231 * 512 &&
                 end->eye_pixels.size() == 480 * 300,
             "Display updates");
     require(measurement_updates > 10 && measurement_updates * 3 < updates,

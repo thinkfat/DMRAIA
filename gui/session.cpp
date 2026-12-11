@@ -97,22 +97,10 @@ struct PlotJob {
 void prepare(PlotJob& job)
 {
     auto& f = *job.frame;
-    static const auto palette = [] {
-        std::array<uint32_t, 256> pixels{};
-        auto colors = Spectrum::palette();
-        for (std::size_t i = 0; i < pixels.size(); ++i) {
-            auto c = colors[i];
-            pixels[i] = 0xff000000u | (uint32_t(c[0]) << 16) |
-                        (uint32_t(c[1]) << 8) | c[2];
-        }
-        return pixels;
-    }();
     f.water_rows = job.waterfall.size();
-    f.water_pixels.reserve(f.water_rows * Spectrum::width);
+    f.water_levels.reserve(f.water_rows * Spectrum::width);
     for (const auto& row : job.waterfall) {
-        for (auto index : row) {
-            f.water_pixels.push_back(palette[index]);
-        }
+        f.water_levels.insert(f.water_levels.end(), row.begin(), row.end());
     }
     f.plot_center_hz = job.center ? f.modulation.display_center : 0.;
     f.histogram = job.modulation.histogram(job.center, job.deviation_hz);

@@ -82,7 +82,7 @@ struct DisplayFrame {
     std::array<SlotRow, 2> lanes{};
     std::array<unsigned, 160> histogram{};
     std::vector<uint32_t> eye_pixels;
-    std::vector<uint32_t> water_pixels;
+    std::vector<uint8_t> water_levels;
     std::vector<Spectrum::PowerView> water_power;
     std::size_t water_rows = 0;
     std::vector<float> spectrum;

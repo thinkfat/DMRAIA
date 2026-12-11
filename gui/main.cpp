@@ -5,6 +5,9 @@
 
 int main(int argc, char** argv)
 {
+#ifdef Q_OS_MACOS
+    QSurfaceFormat::setDefaultFormat(Waterfall3D::surface_format());
+#endif
     QApplication app(argc, argv);
     app.setApplicationVersion(QStringLiteral("1.0.1"));
     const auto locale = QLocale::system();

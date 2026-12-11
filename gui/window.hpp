@@ -708,6 +708,17 @@ class Window : public QWidget {
             session.centered = enabled;
         });
         bind("center", center, "checked", &QAction::toggled);
+        auto* waterfall_3d = view->addAction(tr("3D Waterfall"));
+        waterfall_3d->setCheckable(true);
+        connect(waterfall_3d, &QAction::toggled, this,
+                [this, waterfall_3d](bool enabled) {
+                    if (!plots->set_waterfall_3d(enabled)) {
+                        waterfall_3d->setChecked(false);
+                        QMessageBox::information(
+                            this, tr("3D Waterfall"),
+                            tr("The 3D waterfall requires OpenGL 3.2."));
+                    }
+                });
         auto toggle = [&](QMenu* parent, const QString& label, QCheckBox* box) {
             auto* action = parent->addAction(label);
             action->setCheckable(true);

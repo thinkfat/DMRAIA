@@ -182,6 +182,10 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <translation>Wasserfall</translation>
         </message>
         <message>
+            <source>3D Waterfall</source>
+            <translation>3D-Wasserfall</translation>
+        </message>
+        <message>
             <source>4FSK eye diagram · Hz</source>
             <translation>4FSK-Auge · Hz</translation>
         </message>
@@ -603,6 +607,14 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>Center eye diagram and histogram</source>
             <translation>Eye und Histogramm zentrieren</translation>
+        </message>
+        <message>
+            <source>3D Waterfall</source>
+            <translation>3D-Wasserfall</translation>
+        </message>
+        <message>
+            <source>The 3D waterfall requires OpenGL 3.2.</source>
+            <translation>Der 3D-Wasserfall benötigt OpenGL 3.2.</translation>
         </message>
         <message>
             <source>Receive filter</source>

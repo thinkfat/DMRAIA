@@ -56,7 +56,7 @@ install -Dm644 "$repo_dir/README.md" AppDir/usr/share/doc/dmr-analyzer/README.md
 "./$output_name" --appimage-extract >/dev/null
 cmp "$repo_dir/LICENSE" squashfs-root/usr/share/doc/dmr-analyzer/LICENSE
 for library in librtlsdr.so.2 libqxcb.so libqoffscreen.so libpulse.so.0 \
-               'libQt6Multimedia.so.6*'; do
+               'libQt6Multimedia.so.6*' 'libQt6OpenGLWidgets.so.6*'; do
     if [[ -z "$(find squashfs-root -name "$library" -print -quit)" ]]; then
         echo "Missing bundled library: $library" >&2
         exit 1
