@@ -343,7 +343,9 @@ class Window : public QWidget {
                 }
             });
             poll.start(80);
-            if (dialog.exec() != QDialog::Accepted) {
+            const auto response = dialog.exec();
+            poll.stop();
+            if (response != QDialog::Accepted) {
                 progress.cancel = true;
                 return;
             }

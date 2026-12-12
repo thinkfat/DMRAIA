@@ -291,6 +291,7 @@ bool run_dialogs(Window& window, bool cancel)
 {
     bool entered_reference = false;
     bool finished = false;
+    QElapsedTimer result_visible;
     QTimer answer;
     QObject::connect(&answer, &QTimer::timeout, &window, [&] {
         auto* modal = QApplication::activeModalWidget();
@@ -303,6 +304,16 @@ bool run_dialogs(Window& window, bool cancel)
             finished = true;
             progress->findChild<QPushButton*>()->click();
         } else if (auto* result = qobject_cast<QMessageBox*>(modal)) {
+            if (!cancel && result->icon() == QMessageBox::Information) {
+                if (!result_visible.isValid()) {
+                    result_visible.start();
+                }
+                // Allow the calibration poll interval to elapse while the
+                // result dialog runs its nested event loop.
+                if (result_visible.elapsed() < 200) {
+                    return;
+                }
+            }
             finished = !cancel && result->icon() == QMessageBox::Information;
             if (!finished) {
                 std::fprintf(stderr, "%s\n", qPrintable(result->text()));
