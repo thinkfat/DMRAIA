@@ -1,6 +1,6 @@
 # DMR Air Interface Analyzer
 
-A standalone C++17 analyzer for DMR 4FSK for little-endian Linux and Apple Silicon macOS. The Qt 6 application, `dmr_analyzer`, provides live RTL-SDR reception and real-time IQ file replay with spectrum, waterfall, eye diagram, decision-level histogram, modulation measurements and per-slot call information. The command-line tool, `dmr_replay`, processes the same inputs and exports events and analysis data. Both use the shared `dmr_core` library and support decoded audio through an optional plugin.
+A standalone C++17 analyzer for DMR and M17 4FSK on little-endian Linux and Apple Silicon macOS. The Qt 6 application, `dmr_analyzer`, provides live RTL-SDR reception and real-time IQ file replay with spectrum, waterfall, eye diagram, decision-level histogram, modulation measurements and protocol-specific reception status. The command-line tool, `dmr_replay`, processes the same inputs and exports events and analysis data. Both use the shared `dmr_core` library and support decoded audio through optional plugins.
 
 ## License
 
@@ -16,6 +16,11 @@ are distributed with the permission described under
 ## Build and run
 
 Build with CMake 3.16 or later, a C compiler and a C++17 compiler. The CLI has no Qt dependency.
+The default CMake build includes M17 and downloads the pinned libm17
+source during configuration. The M17 replay tests require Python 3.
+Use `-DDMR_BUILD_M17=OFF` for a DMR-only build.
+For an existing build directory that cached `OFF`, reconfigure with
+`-DDMR_BUILD_M17=ON`.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -33,7 +38,11 @@ cmake --build build -j
 build/dmr_analyzer
 ```
 
-With GNU Make, use `make -j test` for the CLI and its tests, or `make -j gui` for the GUI. GNU Make uses pkg-config to locate Qt. The executables are in `build-make/`. Live reception requires `librtlsdr.so.0` or `librtlsdr.so.2`, which is loaded when accessing the hardware. File replay works without it.
+The standalone GNU Make build supports DMR. Use `make -j test` for the CLI
+and its tests, or `make -j gui` for the GUI. GNU Make uses pkg-config to
+locate Qt. The executables are in `build-make/`. Live reception requires
+`librtlsdr.so.0` or `librtlsdr.so.2`, which is loaded when accessing the
+hardware. File replay works without it.
 
 ### Linux AppImage
 
@@ -129,13 +138,13 @@ The symbol checks use reference digests from
 
 ### Receive M17 in the CLI
 
-Enable the experimental M17 receiver with CMake. Configuration downloads
-the pinned libm17 revision, which supplies the frame decoder and CRC.
+The CMake build includes the M17 receiver by default. Select it with
+`--protocol m17`.
 
 ```sh
-cmake -S . -B build-m17 -DDMR_BUILD_M17=ON
-cmake --build build-m17 --target dmr_replay
-build-m17/dmr_replay m17-clean.cf32 --protocol m17 --channel-rate 48000 \
+cmake -S . -B build
+cmake --build build --target dmr_replay
+build/dmr_replay m17-clean.cf32 --protocol m17 --channel-rate 48000 \
     --events m17-events.csv
 ```
 
@@ -279,12 +288,12 @@ The **Both** audio option plays TS1 on the left channel and TS2 on the right, wi
 
 ### M17 reception
 
-Build the Qt analyzer with both CMake options enabled.
+Enable the Qt analyzer in CMake to use M17 in the GUI.
 
 ```sh
-cmake -S . -B build-m17 -DDMR_BUILD_GUI=ON -DDMR_BUILD_M17=ON
-cmake --build build-m17 --target dmr_analyzer
-build-m17/dmr_analyzer m17-clean.cf32
+cmake -S . -B build -DDMR_BUILD_GUI=ON
+cmake --build build --target dmr_analyzer
+build/dmr_analyzer m17-clean.cf32
 ```
 
 Use **Reception → Protocol** to select DMR or M17 before starting.

@@ -9,7 +9,7 @@ add_library(dmr_core STATIC src/raw_frontend.cpp src/spectrum.cpp src/modulation
     native/voice/audio_decoder.cpp)
 target_include_directories(dmr_core PUBLIC src native native/voice include)
 target_link_libraries(dmr_core PUBLIC ${CMAKE_DL_LIBS})
-option(DMR_BUILD_M17 "Build the experimental M17 receiver" OFF)
+option(DMR_BUILD_M17 "Build the M17 receiver" ON)
 if(DMR_BUILD_M17)
     include(FetchContent)
     if(POLICY CMP0135)
