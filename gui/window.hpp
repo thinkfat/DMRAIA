@@ -56,6 +56,13 @@ class Window : public QWidget {
     QAction* run_action = nullptr;
     QAction* capture_action = nullptr;
     QMenu* capture_formats = nullptr;
+    QMenu* protocol_menu = nullptr;
+    QAction* dmr_action = nullptr;
+    QAction* m17_action = nullptr;
+    QAction* track_action = nullptr;
+    QActionGroup* filter_choices = nullptr;
+    dmr::Protocol protocol = dmr::Protocol::dmr;
+    QString selected_file;
     dmr::IqCaptureFormat capture_format = dmr::IqCaptureFormat::raw;
     QAction* calibrate_action = nullptr;
     QActionGroup* audio_choices = nullptr;
@@ -81,6 +88,18 @@ class Window : public QWidget {
     QLabel* state = new QLabel;
     QLabel* sync_state = new QLabel;
     QLabel* sync_pattern = new QLabel;
+    QLabel* sync_pattern_label = nullptr;
+    QLabel* m17_crc = new QLabel;
+    QLabel* m17_source = new QLabel;
+    QLabel* m17_destination = new QLabel;
+    QLabel* m17_packet_crc = new QLabel;
+    QLabel* m17_message = new QLabel;
+    QLabel* m17_data = new QLabel;
+    QLabel* m17_packet_crc_label = nullptr;
+    QLabel* m17_message_label = nullptr;
+    QLabel* m17_data_label = nullptr;
+    std::vector<QWidget*> dmr_rows;
+    std::vector<QWidget*> m17_rows;
     QGroupBox* reception_info = new QGroupBox;
     struct SlotInfo {
         QLabel* state;
@@ -96,6 +115,7 @@ class Window : public QWidget {
         correlation,
         sync_ber,
         voice_ber,
+        lost_frames,
         snr,
         carrier_offset,
         symmetric_inner,
@@ -110,11 +130,56 @@ class Window : public QWidget {
         measurement_count
     };
     std::array<QLabel*, measurement_count> measurement_values{};
+    QLabel* payload_ber_label = nullptr;
     QTimer refresh;
     QTimer pump;
     bool live() const
     {
         return source->currentIndex() == 0;
+    }
+    bool channel_file() const
+    {
+        return source->currentIndex() == 1 || source->currentIndex() == 4;
+    }
+    bool m17_mode() const { return protocol == dmr::Protocol::m17; }
+    QString filter_key() const
+    {
+        return m17_mode() ? QStringLiteral("gui/m17_receive_filter")
+                          : QStringLiteral("gui/receive_filter");
+    }
+    void choose_protocol(dmr::Protocol selected)
+    {
+        if (session.running() ||
+            (selected == dmr::Protocol::m17 && !dmr::M17Receiver::available())) {
+            return;
+        }
+        protocol = selected;
+        m17_action->setChecked(m17_mode());
+        dmr_action->setChecked(!m17_mode());
+        const auto legacy = settings.value("gui/rrc_bypass").toBool()
+                                ? dmr::ReceiveFilter::bypass
+                                : dmr::ReceiveFilter::rrc;
+        const auto default_filter =
+            m17_mode() ? dmr::ReceiveFilter::rrc_05 : legacy;
+        const auto saved =
+            settings.value(filter_key(), int(default_filter)).toInt();
+        session.receive_filter = default_filter;
+        for (auto* action : filter_choices->actions()) {
+            const auto filter =
+                static_cast<dmr::ReceiveFilter>(action->data().toInt());
+            const bool show =
+                filter == dmr::ReceiveFilter::bypass ||
+                (m17_mode() == (filter == dmr::ReceiveFilter::rrc_05));
+            action->setVisible(show);
+            if (show && int(filter) == saved) {
+                session.receive_filter = filter;
+            }
+        }
+        for (auto* action : filter_choices->actions()) {
+            action->setChecked(action->data().toInt() ==
+                               int(session.receive_filter.load()));
+        }
+        display();
     }
     static bool same_receiver(const dmr::RtlDevice& a, const dmr::RtlDevice& b)
     {
@@ -384,7 +449,7 @@ class Window : public QWidget {
     }
     void controls()
     {
-        bool raw = source->currentIndex() != 1;
+        bool raw = !channel_file();
         const bool running = session.running();
         const auto capture = session.capture_status();
         source->setEnabled(!running);
@@ -392,6 +457,9 @@ class Window : public QWidget {
         freq->setEnabled(live() && !capture.busy());
         open_action->setEnabled(!running);
         receiver_action->setEnabled(!running);
+        protocol_menu->setEnabled(!running);
+        track_action->setEnabled(!m17_mode());
+        slot->setEnabled(!m17_mode());
         calibrate_action->setEnabled(live() && !running);
         gain_controls(running);
         if (capture.busy()) {
@@ -444,13 +512,19 @@ class Window : public QWidget {
         if (file.isEmpty()) {
             return;
         }
+        selected_file = file;
         path->setText(file);
         if (live()) {
             source->setCurrentIndex(1);
         }
         auto meta = metadata(file);
+        if (meta["protocol"] == "m17") {
+            choose_protocol(dmr::Protocol::m17);
+        } else if (meta["protocol"] == "dmr") {
+            choose_protocol(dmr::Protocol::dmr);
+        }
         if (meta["input_profile"] == "channel" && meta["format"] == "cf32") {
-            source->setCurrentIndex(1);
+            source->setCurrentIndex(meta["sample_rate"] == "48000" ? 4 : 1);
             return;
         }
         if (meta["format"] == "cu8" || meta["format"] == "cf32") {
@@ -476,18 +550,29 @@ class Window : public QWidget {
         dmr::InputProfile p;
         p.scale = scale;
         p.live = live();
+        p.protocol = protocol;
         p.cu8 = live() || source->currentIndex() == 2;
         p.receive_filter = session.receive_filter;
         p.file = path->text().toStdString();
-        p.rate = 64000;
+        p.rate = source->currentIndex() == 4 ? 48000 : 64000;
+        if (p.rate == 48000 && !m17_mode()) {
+            QMessageBox::warning(this, tr("Reception"),
+                                 tr("48 kS/s Channel IQ requires M17 support."));
+            return;
+        }
         const auto meta =
             p.live ? QMap<QByteArray, QByteArray>{} : metadata(path->text());
+        if (meta.value("protocol") == "m17" && !dmr::M17Receiver::available()) {
+            QMessageBox::warning(this, tr("Reception"),
+                                 tr("M17 support is unavailable in this build."));
+            return;
+        }
         if (!p.live) {
             p.recorded_gain = {
                 display_config::gain(meta.value("rf_gain_db"), 10),
                 display_config::gain(meta.value("if_gain_db"))};
         }
-        if (source->currentIndex() != 1) {
+        if (!channel_file()) {
             try {
                 const auto cfg = ReceiverConfig::load();
                 p.rate = cfg.rate;
@@ -579,7 +664,7 @@ class Window : public QWidget {
             watch_audio_devices();
             const auto device = audio_device();
             audio_output = device.id();
-            audio.open(session.selection, device);
+            audio.open(session.audio_mode(), device);
         }
     }
     void update_audio_menu()
@@ -656,6 +741,27 @@ class Window : public QWidget {
         };
         add_format(tr("Raw IQ"), dmr::IqCaptureFormat::raw);
         add_format(tr("Channel IQ"), dmr::IqCaptureFormat::channel);
+        protocol_menu = reception->addMenu(tr("Protocol"));
+        auto* protocols = new QActionGroup(protocol_menu);
+        dmr_action = protocol_menu->addAction(QStringLiteral("DMR"));
+        m17_action = protocol_menu->addAction(QStringLiteral("M17"));
+        dmr_action->setObjectName("protocolDmr");
+        m17_action->setObjectName("protocolM17");
+        for (auto* action : {dmr_action, m17_action}) {
+            action->setCheckable(true);
+            protocols->addAction(action);
+        }
+        m17_action->setEnabled(dmr::M17Receiver::available());
+        if (!m17_action->isEnabled()) {
+            m17_action->setToolTip(tr("M17 support is unavailable in this build."));
+            protocol_menu->setToolTipsVisible(true);
+        }
+        connect(dmr_action, &QAction::triggered, this, [this] {
+            choose_protocol(dmr::Protocol::dmr);
+        });
+        connect(m17_action, &QAction::triggered, this, [this] {
+            choose_protocol(dmr::Protocol::m17);
+        });
         reception->addSeparator();
         receiver_action =
             reception->addAction(tr("Select RTL-SDR receiver…"), this, [this] {
@@ -663,19 +769,9 @@ class Window : public QWidget {
             });
         reception->addSeparator();
         auto* filter_menu = reception->addMenu(tr("Receive filter"));
-        auto* filter_choices = new QActionGroup(filter_menu);
+        filter_choices = new QActionGroup(filter_menu);
         filter_choices->setExclusive(true);
         using dmr::ReceiveFilter;
-        const auto legacy_filter = settings.value("gui/rrc_bypass").toBool()
-                                       ? ReceiveFilter::bypass
-                                       : ReceiveFilter::rrc;
-        const auto saved_filter =
-            settings.value("gui/receive_filter", int(legacy_filter)).toInt();
-        const auto selected_filter =
-            saved_filter == int(ReceiveFilter::rc_05)    ? ReceiveFilter::rc_05
-            : saved_filter == int(ReceiveFilter::bypass) ? ReceiveFilter::bypass
-                                                         : ReceiveFilter::rrc;
-        session.receive_filter = selected_filter;
         auto add_filter = [&](const QString& name,
                               const char* object_name,
                               ReceiveFilter filter) {
@@ -683,23 +779,25 @@ class Window : public QWidget {
             action->setObjectName(QLatin1String(object_name));
             action->setCheckable(true);
             filter_choices->addAction(action);
-            action->setChecked(filter == selected_filter);
+            action->setData(int(filter));
             connect(action, &QAction::triggered, this, [this, filter] {
                 session.receive_filter = filter;
-                settings.setValue("gui/receive_filter", int(filter));
+                settings.setValue(filter_key(), int(filter));
             });
         };
         add_filter(
             tr("Root raised cosine (0.2)"), "receiveRrc", ReceiveFilter::rrc);
         add_filter(
             tr("Raised cosine (0.5)"), "receiveRc", ReceiveFilter::rc_05);
+        add_filter(
+            tr("Root raised cosine (0.5)"), "receiveM17Rrc", ReceiveFilter::rrc_05);
         add_filter(tr("Bypass"), "rrcBypass", ReceiveFilter::bypass);
-        auto* track = reception->addAction(tr("Track decision levels"));
-        track->setCheckable(true);
-        connect(track, &QAction::toggled, this, [this](bool enabled) {
+        track_action = reception->addAction(tr("Track decision levels"));
+        track_action->setCheckable(true);
+        connect(track_action, &QAction::toggled, this, [this](bool enabled) {
             session.tracking = enabled;
         });
-        bind("tracking", track, "checked", &QAction::toggled);
+        bind("tracking", track_action, "checked", &QAction::toggled);
         auto* view = menu->addMenu(tr("&View"));
         auto* center = view->addAction(tr("Center eye diagram and histogram"));
         center->setCheckable(true);
@@ -807,20 +905,42 @@ class Window : public QWidget {
         add(tr("Status"), state);
         add(tr("Sync status"), sync_state);
         sync_state->setObjectName("syncStatus");
-        add(tr("Sync pattern"), sync_pattern);
+        sync_pattern_label = add(tr("Sync pattern"), sync_pattern);
+        sync_pattern->setObjectName("syncPattern");
+        auto add_detail = [&](auto& rows, const QString& name, QLabel* value) {
+            auto* label = add(name, value);
+            rows.push_back(label);
+            rows.push_back(value);
+            return label;
+        };
         for (std::size_t i = 0; i < slot_info.size(); ++i) {
             auto& lane = slot_info[i];
             lane.state = new QLabel;
             lane.destination = new QLabel;
             lane.source = new QLabel;
-            auto* title = add(QStringLiteral("TS%1").arg(i + 1), lane.state);
+            auto* title = add_detail(
+                dmr_rows, QStringLiteral("TS%1").arg(i + 1), lane.state);
             auto font = title->font();
             font.setBold(true);
             title->setFont(font);
-            lane.destination_label = add(tr("Destination"), lane.destination);
-            add(tr("Source ID"), lane.source);
+            lane.destination_label =
+                add_detail(dmr_rows, tr("Destination"), lane.destination);
+            add_detail(dmr_rows, tr("Source ID"), lane.source);
         }
         slot_info[1].source->setObjectName("ts2");
+        add_detail(m17_rows, tr("LSF CRC"), m17_crc);
+        add_detail(m17_rows, tr("Source callsign"), m17_source);
+        add_detail(m17_rows, tr("Destination callsign"), m17_destination);
+        m17_crc->setObjectName("m17Crc");
+        m17_source->setObjectName("m17Source");
+        m17_destination->setObjectName("m17Destination");
+        m17_packet_crc_label = add(tr("Packet CRC"), m17_packet_crc);
+        m17_message_label = add(tr("Message"), m17_message);
+        m17_data_label = add(tr("Stream data"), m17_data);
+        m17_packet_crc->setObjectName("m17PacketCrc");
+        m17_message->setObjectName("m17Message");
+        m17_data->setObjectName("m17StreamData");
+        m17_message->setTextInteractionFlags(Qt::TextSelectableByMouse);
     }
     QWidget* measurement_panel()
     {
@@ -859,8 +979,17 @@ class Window : public QWidget {
             if (right) {
                 value(*right, 2);
             }
-            grid->addWidget(new QLabel(unit), row, 3);
+            auto* units = new QLabel(unit);
+            grid->addWidget(units, row, 3);
             ++row;
+            if (id == lost_frames) {
+                m17_rows.insert(
+                    m17_rows.end(), {label, measurement_values[id], units});
+            } else if (id == snr) {
+                dmr_rows.insert(
+                    dmr_rows.end(), {label, measurement_values[id], units});
+            }
+            return label;
         };
         section(tr("Signal"));
         add(elapsed, tr("Elapsed time"), "s");
@@ -868,14 +997,12 @@ class Window : public QWidget {
         add(correlation, tr("Sync corre\u00adlation"));
         add(sync_ber, tr("Sync BER"), "%");
         measurement_values[sync_ber]->setObjectName("syncBer");
-        measurement_values[sync_ber]->setToolTip(tr(
-            "Estimated from bit errors in the last 64 accepted DMR sync words. "
-            "Only sync words detected without fallback smoothing are counted."));
-        add(voice_ber, tr("Voice BER"), "%");
+        payload_ber_label = add(voice_ber, tr("Voice BER"), "%");
         measurement_values[voice_ber]->setObjectName("voiceBer");
-        measurement_values[voice_ber]->setToolTip(tr(
-            "Estimated from the protected voice bits reported by the audio decoder "
-            "across the last 120 measured frames. Requires a plugin with bit error statistics."));
+        add(lost_frames, tr("Lost frames"));
+        measurement_values[lost_frames]->setObjectName("m17LostFrames");
+        measurement_values[lost_frames]->setToolTip(tr(
+            "Missing frame syncs between received M17 frames."));
         add(snr, tr("Channel SNR"), "dB");
         measurement_values[snr]->setObjectName("channelSnr");
         measurement_values[snr]->setToolTip(tr(
@@ -931,6 +1058,17 @@ class Window : public QWidget {
             if (readings.voice_ber) {
                 measure(voice_ber, *readings.voice_ber * 100., 2);
             }
+            if (frame->m17) {
+                const auto& status = *frame->m17;
+                if (status.bert_bits) {
+                    measure(voice_ber,
+                            100. * status.bert_errors / status.bert_bits, 2);
+                }
+                if (status.sync_bits) {
+                    values[lost_frames] =
+                        number_locale.toString(qulonglong(status.lost_frames));
+                }
+            }
             if (readings.snr) {
                 measure(snr, *readings.snr, 1);
             }
@@ -963,6 +1101,9 @@ class Window : public QWidget {
     void display()
     {
         auto f = session.snapshot();
+        if (f && bool(f->m17) != m17_mode()) {
+            f.reset();
+        }
         plots->set(f);
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
@@ -975,7 +1116,7 @@ class Window : public QWidget {
                 watch_audio_devices();
                 const auto device = audio_device();
                 audio_output = device.id();
-                audio.open(session.selection, device);
+                audio.open(session.audio_mode(), device);
             }
         }
         sound->setToolTip(!sound->isChecked()       ? tr("Muted")
@@ -991,6 +1132,33 @@ class Window : public QWidget {
         sync_pattern->setText(f && !f->pattern.empty()
                                   ? QString::fromStdString(f->pattern)
                                   : missing);
+        const bool showing_m17 = m17_mode();
+        for (auto* widget : dmr_rows) {
+            widget->setVisible(!showing_m17);
+        }
+        for (auto* widget : m17_rows) {
+            widget->setVisible(showing_m17);
+        }
+        sync_pattern_label->setText(showing_m17 ? tr("Frame type")
+                                               : tr("Sync pattern"));
+        payload_ber_label->setText(showing_m17 ? tr("BERT BER") : tr("Voice BER"));
+        measurement_values[sync_ber]->setToolTip(showing_m17
+            ? tr("Bit errors in accepted M17 frame sync words.")
+            : tr("Estimated from bit errors in the last 64 accepted DMR sync words. "
+                 "Only sync words detected without fallback smoothing are counted."));
+        measurement_values[voice_ber]->setToolTip(showing_m17
+            ? tr("Decoded PRBS9 bit errors after sequence synchronization.")
+            : tr("Estimated from the protected voice bits reported by the audio decoder "
+                 "across the last 120 measured frames. Requires a plugin with bit error statistics."));
+        if (showing_m17) {
+            display_m17(f ? &*f->m17 : nullptr, missing);
+        } else {
+            for (auto* widget : {m17_packet_crc, m17_message, m17_data,
+                                 m17_packet_crc_label, m17_message_label,
+                                 m17_data_label}) {
+                widget->hide();
+            }
+        }
         const dmr::SlotRow empty;
         for (std::size_t i = 0; i < slot_info.size(); ++i) {
             const auto& r = f ? f->lanes[i] : empty;
@@ -1009,6 +1177,57 @@ class Window : public QWidget {
                         QString::fromStdString(r.talker_alias);
             }
             lane.source->setText(text);
+        }
+    }
+    void display_m17(const dmr::M17Status* status, const QString& missing)
+    {
+        QString type = missing;
+        if (status && status->sync_bits) {
+            switch (status->frame) {
+            case dmr::M17FrameType::link_setup:
+                type = tr("Link setup");
+                break;
+            case dmr::M17FrameType::stream:
+                type = tr("Stream");
+                break;
+            case dmr::M17FrameType::packet:
+                type = tr("Packet");
+                break;
+            case dmr::M17FrameType::bert:
+                type = QStringLiteral("BERT");
+                break;
+            case dmr::M17FrameType::end:
+                type = tr("End of transmission");
+                break;
+            }
+        }
+        sync_pattern->setText(type);
+        const bool have_link = status && status->link;
+        const bool valid = have_link && status->link->crc_ok;
+        m17_crc->setText(have_link ? (valid ? tr("Valid") : tr("Invalid"))
+                                  : missing);
+        m17_source->setText(valid ? QString::fromStdString(status->link->source)
+                                  : missing);
+        m17_destination->setText(valid
+            ? QString::fromStdString(status->link->destination) : missing);
+        const bool packet = status && status->packet;
+        const bool message = packet && !status->packet->text.empty();
+        const bool data = status && !status->stream_data.empty();
+        m17_packet_crc->setVisible(packet);
+        m17_packet_crc_label->setVisible(packet);
+        m17_message->setVisible(message);
+        m17_message_label->setVisible(message);
+        m17_data->setVisible(data);
+        m17_data_label->setVisible(data);
+        if (packet) {
+            m17_packet_crc->setText(status->packet->crc_ok ? tr("Valid")
+                                                          : tr("Invalid"));
+        }
+        if (message) {
+            m17_message->setText(QString::fromStdString(status->packet->text));
+        }
+        if (data) {
+            m17_data->setText(QString::fromStdString(status->stream_data));
         }
     }
     template <class Widget, class Signal>
@@ -1080,7 +1299,8 @@ public:
         source->addItems({"RTL-SDR",
                           tr("Channel IQ file · 64 kS/s cf32"),
                           tr("Raw IQ file · cu8"),
-                          tr("Raw IQ file · cf32")});
+                          tr("Raw IQ file · cf32"),
+                          tr("Channel IQ file · 48 kS/s cf32")});
         const auto saved_receiver = settings.value("gui/sdr_label").toString();
         if (!saved_receiver.isEmpty()) {
             source->setItemText(0, tr("RTL-SDR · %1").arg(saved_receiver));
@@ -1160,7 +1380,13 @@ public:
         column->setSpacing(std::max(0, column->spacing()) +
                            sidebar_spacing_increment);
         build_menus(outer);
+        choose_protocol(dmr::Protocol::dmr);
         connect(browse, &QPushButton::clicked, this, &Window::open_iq_file);
+        connect(path, &QLineEdit::editingFinished, this, [this] {
+            if (!live() && !session.running() && path->text() != selected_file) {
+                file_selected(path->text());
+            }
+        });
         connect(select_receiver, &QToolButton::clicked, this, [this] {
             choose_receiver(false);
         });
@@ -1231,6 +1457,10 @@ public:
             file_selected(file);
             start();
         } else {
+            if (!live() && !path->text().isEmpty() &&
+                metadata(path->text()).contains("protocol")) {
+                file_selected(path->text());
+            }
             run->setFocus(Qt::OtherFocusReason);
         }
     }

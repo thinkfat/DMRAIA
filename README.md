@@ -148,8 +148,14 @@ The CSV records the first synchronization symbol on the 48 kS/s clock,
 the estimated discriminator offset, the sync correlation, and polarity.
 Each Link Setup Frame carries a CRC status. Rows with a valid CRC also
 include source and destination callsigns, TYPE, and the full LSF in hex.
-This receiver stage covers link setup in the CLI. M17 stream frames,
-audio, and GUI integration are planned separately.
+The `frame` column identifies a directly received LSF (`lsf`) or one
+reconstructed from the stream's Link Information Channel (`lich`).
+The CLI summary also reports the bit and error counts for accepted
+M17 sync words and decoded BERT payloads, plus the number of missing
+frames between received syncs and the stream and packet decode counts.
+Add `--wav m17-speech.wav` to export 8 kHz, 16-bit stereo speech with
+the [optional Codec 2 plugin](#optional-audio-decoders). The WAV contains
+the decoded voice frames with the same samples in both channels.
 
 ### Analyzer IQ input formats
 
@@ -270,6 +276,46 @@ between runs on that device. The GUI migrates older IF settings to their
 previously applied totals.
 
 The **Both** audio option plays TS1 on the left channel and TS2 on the right, with silence on either channel when its slot has no decoded audio. It requires a stereo-capable output. **Both - Downmix** averages the two slot signals and plays the mix on both stereo channels. **Auto**, **TS1** and **TS2** decode a single slot and play the same signal on both stereo channels. A mono-only device can play the downmix or single-slot signal through its single channel. **Audio → Output device** lists available outputs and offers **System default**. When the saved output is unplugged, playback uses the system default until it returns. Audio prefers 8 kHz stereo PCM. For other device formats it repeats or drops frames and maps them to the output channels. A bounded audio buffer decouples playback from DSP, allowing analysis to continue during slow output or device changes.
+
+### M17 reception
+
+Build the Qt analyzer with both CMake options enabled.
+
+```sh
+cmake -S . -B build-m17 -DDMR_BUILD_GUI=ON -DDMR_BUILD_M17=ON
+cmake --build build-m17 --target dmr_analyzer
+build-m17/dmr_analyzer m17-clean.cf32
+```
+
+Use **Reception → Protocol** to select DMR or M17 before starting.
+DMR is the default. New IQ captures store the protocol in their
+`.txt` sidecar, and the GUI selects it when opening a tagged recording.
+For untagged captures, choose the protocol and source format manually.
+M17 supports centered Channel IQ at 48 and 64 kS/s, plus the existing
+raw IQ and live input paths. Its default receive filter is RRC with
+roll-off 0.5. Select **Bypass** to compare without that filter.
+
+The reception panel shows the frame type and the Link Setup Frame (LSF)
+CRC. A valid LSF supplies the source and destination callsigns. The
+eye diagram, deviation histogram, tone deviations, RMS and spectral
+displays use the same presentation as in DMR mode. When replay starts
+mid-transmission, six LICH chunks and a valid CRC recover the callsigns
+and stream type. **Decode Audio** plays unencrypted 3200-bit/s voice or
+the 1600-bit/s voice portion of Voice+Data on both output channels when
+the Codec 2 plugin is installed. **Stream data** shows the data bytes in
+hexadecimal. Completed packets have a separate CRC indication, and valid
+SMS packets show their UTF-8 message.
+
+- **Sync BER** measures bit errors in accepted 16-bit M17 sync words.
+- **BERT BER** compares decoded test payload bits with the PRBS9 sequence
+  after sequence synchronization. This measurement requires a BERT
+  transmission and includes bits that remain in error after FEC.
+- **Lost frames** counts missing 40 ms frame positions bracketed by
+  received syncs while tracking. Idle time and a truncated recording
+  tail are excluded.
+
+See the [M17 receiver architecture](Receiver.md#m17-timing-and-measurements)
+for the measurement path and tracking limits.
 
 ### Measurements and plots
 
@@ -630,11 +676,24 @@ Read the [upstream patent notice](https://github.com/szechyjs/mbelib#readme)
 before building or using it. The analyzer and its AppImage workflow neither
 run the script nor package the plugin.
 
+For M17 speech, install the Codec 2 development library and pkg-config,
+then build the optional plugin against the installed library.
+
+```sh
+tools/build-codec2-plugin.sh
+```
+
+The Codec 2 plugin accepts the frame identifiers `codec2-3200` and
+`codec2-1600`. Both consume eight bytes per codec frame. They return,
+respectively, 160 and 320 samples at 8 kHz. A 40 ms M17 frame carries
+two 3200-bit/s codec frames or one 1600-bit/s frame plus eight data bytes.
+See the [Codec 2 project](https://github.com/drowe67/codec2) for the library.
+
 The loader searches for `dmr-audio-*.so` under
 `$XDG_DATA_HOME/dmr-analyzer/decoders` (usually
 `~/.local/share/dmr-analyzer/decoders`). Set `DMR_AUDIO_DECODER_DIR` to an
-absolute path to override it for both the loader and installer. The script also
-accepts an absolute destination as its argument. Only put trusted plugins in
+absolute path to override it for the loader and installers. Both scripts
+accept an absolute destination as their argument. Only put trusted plugins in
 that directory, since they run inside the analyzer process.
 
 The [versioned C interface](include/dmr/audio_decoder_plugin.h) lets plugins

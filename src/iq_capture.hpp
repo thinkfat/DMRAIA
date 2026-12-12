@@ -10,6 +10,8 @@
 #include <stdexcept>
 
 namespace dmr {
+enum class Protocol { dmr, m17 };
+
 enum class IqCaptureFormat {
     raw,
     channel
@@ -74,7 +76,8 @@ public:
         return capture_format;
     }
     void
-    describe(const RtlSettings& rtl, int bandwidth, const RtlGainLevels& gain)
+    describe(const RtlSettings& rtl, int bandwidth, const RtlGainLevels& gain,
+             Protocol protocol = Protocol::dmr)
     {
         std::ostringstream info;
         info.imbue(std::locale::classic());
@@ -85,7 +88,8 @@ public:
         } else {
             info << "format=cu8\nsample_rate=" << rtl.rate;
         }
-        info << "\nchannel_hz=" << rtl.channel
+        info << "\nprotocol=" << (protocol == Protocol::m17 ? "m17" : "dmr")
+             << "\nchannel_hz=" << rtl.channel
              << "\ntuner_hz=" << int64_t(rtl.channel) + rtl.offset
              << "\nfrequency_correction_ppm=" << rtl.ppm
              << "\ntuner_offset_hz=" << rtl.offset
@@ -97,7 +101,11 @@ public:
         if (capture_format == IqCaptureFormat::raw) {
             info << "replay_options=--raw-format cu8 --raw-rate " << rtl.rate
                  << " --tuner-offset " << rtl.offset << " --channel-bw "
-                 << bandwidth << '\n';
+                 << bandwidth;
+            if (protocol == Protocol::m17) {
+                info << " --protocol m17";
+            }
+            info << '\n';
         }
         const auto text = info.str();
         sidecar.write(text.data(), text.size());

@@ -3,6 +3,7 @@
 #include "frontend.hpp"
 #include "iq_capture.hpp"
 #include "m17_receiver.hpp"
+#include "m17_audio.hpp"
 #include "modulation.hpp"
 #include "raw_frontend.hpp"
 #include "rtl_input.hpp"
@@ -184,10 +185,10 @@ Options parse(int argc, char** argv)
                    o.receive_filter == dmr::ReceiveFilter::rrc_05)) {
         throw std::runtime_error("48 kS/s Channel IQ and RRC 0.5 require M17 mode");
     }
-    if (o.m17 && (!o.wav.empty() || !o.states.empty() ||
-                  !o.measurements.empty() || !o.checkpoints.empty())) {
+    if (o.m17 && (!o.states.empty() || !o.measurements.empty() ||
+                  !o.checkpoints.empty())) {
         throw std::runtime_error(
-            "M17 currently supports link setup events and spectrum export");
+            "DMR slot states, measurements and checkpoints require DMR mode");
     }
     if (!o.wide_iq.empty() && o.spectrum.empty()) {
         throw std::runtime_error("--wide-iq requires --spectrum DIR");
@@ -228,7 +229,7 @@ Options parse(int argc, char** argv)
     }
     return o;
 }
-void wav_header(OutputFile& file, uint32_t bytes)
+void wav_header(OutputFile& file, uint32_t bytes, uint16_t channels)
 {
     if (std::fseek(file.stream, 0, SEEK_SET)) {
         throw std::runtime_error("Cannot seek WAV");
@@ -236,17 +237,16 @@ void wav_header(OutputFile& file, uint32_t bytes)
     uint32_t riff = bytes + 36;
     uint32_t fmt = 16;
     uint32_t rate = 8000;
-    uint32_t byte_rate = 16000;
+    uint16_t align = channels * sizeof(int16_t);
+    uint32_t byte_rate = rate * align;
     uint16_t pcm = 1;
-    uint16_t mono = 1;
-    uint16_t align = 2;
     uint16_t bits = 16;
     file.write("RIFF", 4);
     file.write(&riff, 4);
     file.write("WAVEfmt ", 8);
     file.write(&fmt, 4);
     file.write(&pcm, 2);
-    file.write(&mono, 2);
+    file.write(&channels, 2);
     file.write(&rate, 4);
     file.write(&byte_rate, 4);
     file.write(&align, 2);
@@ -318,10 +318,14 @@ void replay(const Options& o)
         }
     }
     std::optional<dmr::M17Receiver> m17;
+    std::optional<dmr::M17Audio> m17_audio;
     std::unique_ptr<void, decltype(&dmr_voice_destroy)> voice(
         nullptr, dmr_voice_destroy);
     if (o.m17) {
         m17.emplace();
+        if (!o.wav.empty()) {
+            m17_audio.emplace();
+        }
     } else {
         voice.reset(dmr_voice_create(!o.wav.empty()));
         if (!voice) {
@@ -330,13 +334,14 @@ void replay(const Options& o)
         dmr_voice_select(voice.get(), o.slot);
     }
     std::unique_ptr<OutputFile> wav;
+    const uint16_t wav_channels = m17 ? 2 : 1;
     if (!o.wav.empty()) {
-        if (!dmr_voice_has_audio(voice.get())) {
+        if (m17_audio ? !*m17_audio : !dmr_voice_has_audio(voice.get())) {
             throw std::runtime_error(
                 "WAV export requires a compatible audio decoder plugin. Omit --wav to analyze without audio.");
         }
         wav = std::make_unique<OutputFile>(o.wav);
-        wav_header(*wav, 0);
+        wav_header(*wav, 0, wav_channels);
     }
     OutputFile events(o.events);
     std::optional<dmr::RawFrontend> raw;
@@ -467,8 +472,10 @@ void replay(const Options& o)
     dmr::Analyzer timing;
     dmr::Output output;
     std::vector<dmr::M17LinkSetup> link_setup;
+    std::vector<dmr::M17VoiceFrame> m17_frames;
     uint64_t valid_links = 0;
     uint64_t rejected_links = 0;
+    uint64_t recovered_links = 0;
     std::size_t max_block = *std::max_element(o.blocks.begin(), o.blocks.end());
     std::vector<float> iq(2 * max_block);
     std::vector<float> channel64;
@@ -496,7 +503,8 @@ void replay(const Options& o)
     }
     if (capture) {
         capture->describe(
-            *o.live, o.channel_bw.value_or(12000), receiver->applied_gains());
+            *o.live, o.channel_bw.value_or(12000), receiver->applied_gains(),
+            o.m17 ? dmr::Protocol::m17 : dmr::Protocol::dmr);
     }
     uint64_t live_pairs = 0;
     uint64_t limit = uint64_t(o.seconds) * o.raw_rate;
@@ -581,20 +589,32 @@ void replay(const Options& o)
         frontend.process(channel, pairs, block);
         if (m17) {
             m17->process(block.hz.data(), block.power.data(), block.hz.size(),
-                         link_setup);
+                         link_setup, nullptr, -75,
+                         m17_audio ? &m17_frames : nullptr);
             for (const auto& link : link_setup) {
-                valid_links += link.crc_ok;
+                valid_links += link.crc_ok && !link.from_lich;
                 rejected_links += !link.crc_ok;
+                recovered_links += link.from_lich;
                 const auto type = link.crc_ok ? std::to_string(link.type) : "";
                 if (std::fprintf(
-                        events.stream, "%llu,lsf,%d,%s,%s,%s,%.6g,%.6g,%d,%s\n",
+                        events.stream, "%llu,%s,%d,%s,%s,%s,%.6g,%.6g,%d,%s\n",
                         static_cast<unsigned long long>(link.sync_sample),
+                        link.from_lich ? "lich" : "lsf",
                         int(link.crc_ok), link.source.c_str(),
                         link.destination.c_str(), type.c_str(),
                         link.offset_hz, link.correlation, int(link.inverted),
                         link.lsf_hex.c_str()) < 0) {
                     throw std::runtime_error("M17 event write failed");
                 }
+            }
+            for (const auto& m17_frame : m17_frames) {
+                const auto mono = m17_audio->decode(m17_frame);
+                std::array<int16_t, 2 * dmr::M17Audio::Pcm{}.size()> stereo;
+                for (std::size_t i = 0; i < mono.size(); ++i) {
+                    stereo[2 * i] = stereo[2 * i + 1] = mono[i];
+                }
+                wav->write(stereo.data(), sizeof(stereo));
+                pcm += mono.size();
             }
             samples += block.hz.size();
             if (receiver) {
@@ -689,7 +709,11 @@ void replay(const Options& o)
         capture->close();
     }
     if (wav) {
-        wav_header(*wav, static_cast<uint32_t>(pcm * 2));
+        const uint64_t bytes = pcm * wav_channels * sizeof(int16_t);
+        if (bytes > UINT32_MAX - 36) {
+            throw std::runtime_error("PCM exceeds the WAV size limit");
+        }
+        wav_header(*wav, static_cast<uint32_t>(bytes), wav_channels);
     }
     if (spectrum) {
         if (wide.is_open() &&
@@ -746,8 +770,19 @@ void replay(const Options& o)
         f->complete = true;
     }
     if (m17) {
+        const auto& status = m17->status();
         std::cout << "samples48=" << samples << " m17_lsf=" << valid_links
-                  << " m17_lsf_bad_crc=" << rejected_links << "\n";
+                  << " m17_lsf_bad_crc=" << rejected_links
+                  << " m17_lich=" << recovered_links
+                  << " m17_sync_errors=" << status.sync_errors
+                  << " m17_sync_bits=" << status.sync_bits
+                  << " m17_bert_errors=" << status.bert_errors
+                  << " m17_bert_bits=" << status.bert_bits
+                  << " m17_lost_frames=" << status.lost_frames
+                  << " m17_stream_frames=" << status.stream_frames
+                  << " m17_packets=" << status.packets
+                  << " m17_packets_bad_crc=" << status.bad_packets
+                  << " pcm=" << pcm << "\n";
     } else {
         std::cout << "samples48=" << samples << " syncs=" << syncs
                   << " symbols=" << symbols << " eyes=" << eyes
@@ -770,7 +805,8 @@ int main(int argc, char** argv)
                "--rrc-bypass is an alias for --rx-filter bypass.\n"
                "Raw rates: 225001–300000 or 900001–3200000 S/s\n";
         std::cout << "M17: add --protocol m17 [--channel-rate 48000|64000]"
-                     " [--rx-filter rrc-0.5|bypass]. Exports LSF events.\n";
+                     " [--rx-filter rrc-0.5|bypass]. Exports link events"
+                     " and optional stereo WAV with a Codec 2 plugin.\n";
         return 0;
     }
     try {

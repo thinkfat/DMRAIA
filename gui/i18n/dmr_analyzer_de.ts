@@ -796,5 +796,97 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <source>Both - Downmix</source>
             <translation>Beide – Downmix</translation>
         </message>
+        <message>
+            <source>48 kS/s Channel IQ requires M17 support.</source>
+            <translation>Kanal-IQ mit 48 kS/s erfordert M17-Unterstützung.</translation>
+        </message>
+        <message>
+            <source>Protocol</source>
+            <translation>Protokoll</translation>
+        </message>
+        <message>
+            <source>M17 support is unavailable in this build.</source>
+            <translation>Diese Programmversion unterstützt M17 nicht.</translation>
+        </message>
+        <message>
+            <source>Root raised cosine (0.5)</source>
+            <translation>Root Raised Cosine (0,5)</translation>
+        </message>
+        <message>
+            <source>LSF CRC</source>
+            <translation>LSF-CRC</translation>
+        </message>
+        <message>
+            <source>Source callsign</source>
+            <translation>Quellrufzeichen</translation>
+        </message>
+        <message>
+            <source>Destination callsign</source>
+            <translation>Zielrufzeichen</translation>
+        </message>
+        <message>
+            <source>Lost frames</source>
+            <translation>Verlorene Frames</translation>
+        </message>
+        <message>
+            <source>Missing frame syncs between received M17 frames.</source>
+            <translation>Fehlende Frame-Synchronisationen zwischen empfangenen M17-Frames.</translation>
+        </message>
+        <message>
+            <source>Frame type</source>
+            <translation>Frame-Typ</translation>
+        </message>
+        <message>
+            <source>BERT BER</source>
+            <translation>BERT-BER</translation>
+        </message>
+        <message>
+            <source>Bit errors in accepted M17 frame sync words.</source>
+            <translation>Bitfehler in erkannten M17-Frame-Synchronwörtern.</translation>
+        </message>
+        <message>
+            <source>Decoded PRBS9 bit errors after sequence synchronization.</source>
+            <translation>Dekodierte PRBS9-Bitfehler nach Synchronisation auf die Testsequenz.</translation>
+        </message>
+        <message>
+            <source>Link setup</source>
+            <translation>Verbindungsaufbau</translation>
+        </message>
+        <message>
+            <source>Stream</source>
+            <translation>Datenstrom</translation>
+        </message>
+        <message>
+            <source>Packet</source>
+            <translation>Paket</translation>
+        </message>
+        <message>
+            <source>End of transmission</source>
+            <translation>Übertragungsende</translation>
+        </message>
+        <message>
+            <source>Valid</source>
+            <translation>Gültig</translation>
+        </message>
+        <message>
+            <source>Invalid</source>
+            <translation>Ungültig</translation>
+        </message>
+        <message>
+            <source>Channel IQ file · 48 kS/s cf32</source>
+            <translation>Kanaldatei · 48 kS/s cf32</translation>
+        </message>
+        <message>
+            <source>Packet CRC</source>
+            <translation>Paket-CRC</translation>
+        </message>
+        <message>
+            <source>Message</source>
+            <translation>Nachricht</translation>
+        </message>
+        <message>
+            <source>Stream data</source>
+            <translation>Stromdaten</translation>
+        </message>
     </context>
 </TS>

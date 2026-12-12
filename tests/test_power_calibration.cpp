@@ -209,6 +209,7 @@ bool test_capture(Window& window)
     }
     const auto info = sidecar.readAll();
     if (!info.contains("format=cu8\n") ||
+        !info.contains("protocol=dmr\n") ||
         !info.contains("sample_rate=300000\n") ||
         !info.contains("channel_hz=438312500\n") ||
         !info.contains("tuner_offset_hz=96000\n") ||
@@ -253,6 +254,7 @@ bool test_capture(Window& window)
     }
     const auto channel_info = channel_sidecar.readAll();
     if (!channel_info.contains("format=cf32\ninput_profile=channel\n") ||
+        !channel_info.contains("protocol=dmr\n") ||
         !channel_info.contains("sample_rate=64000\n") ||
         !channel_info.contains("source_sample_rate=300000\n")) {
         return capture_failure(__LINE__);

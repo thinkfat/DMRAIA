@@ -32,6 +32,66 @@ static bool plot_margins()
     return true;
 }
 
+static bool m17_replay(QApplication& app, const QString& file)
+{
+    Window window(file);
+    window.show();
+    const auto* protocol = window.findChild<QAction*>("protocolM17");
+    const auto* filter = window.findChild<QAction*>("receiveM17Rrc");
+    const auto* source = window.findChild<QComboBox*>("source");
+    const auto* callsign = window.findChild<QLabel*>("m17Source");
+    const auto* destination = window.findChild<QLabel*>("m17Destination");
+    const auto* crc = window.findChild<QLabel*>("m17Crc");
+    const auto* type = window.findChild<QLabel*>("syncPattern");
+    const auto* state = window.findChild<QLabel*>("receptionState");
+    const auto* dmr_slot = window.findChild<QLabel*>("ts2");
+    const auto* losses = window.findChild<QLabel*>("m17LostFrames");
+    const auto* ber = window.findChild<QLabel*>("voiceBer");
+    const auto* tone = window.findChild<QLabel*>("lowerOuterTone");
+    const auto* packet_crc = window.findChild<QLabel*>("m17PacketCrc");
+    const auto* message = window.findChild<QLabel*>("m17Message");
+    const auto* data = window.findChild<QLabel*>("m17StreamData");
+    if (!protocol || !filter || !source || !callsign || !destination || !crc ||
+        !type || !state || !dmr_slot || !losses || !ber || !tone ||
+        !packet_crc || !message || !data) {
+        return false;
+    }
+    QElapsedTimer timeout;
+    timeout.start();
+    do {
+        app.processEvents();
+        if (state->text() == QStringLiteral("End of file")) {
+            const bool common = protocol->isChecked() && filter->isChecked() &&
+                source->currentText().contains("48 kS/s") &&
+                callsign->isVisible() && !dmr_slot->isVisible();
+            if (file.endsWith("/bert.cf32")) {
+                return common && type->text() == "BERT" &&
+                       losses->text() == "1" && ber->text() == "0,00";
+            }
+            if (file.endsWith("/sms.cf32")) {
+                return common && packet_crc->isVisible() &&
+                       packet_crc->text() == "Valid" && message->isVisible() &&
+                       message->text() ==
+                           QStringLiteral("Grüße, 73 de SP5WWP — 日本語 🙂");
+            }
+            if (file.endsWith("/bad-sms.cf32")) {
+                return common && packet_crc->isVisible() &&
+                       packet_crc->text() == "Invalid" && !message->isVisible();
+            }
+            if (file.endsWith("/mixed.cf32")) {
+                return common && data->isVisible() &&
+                       data->text() == "08090a0b0c0d0e0f";
+            }
+            return common && callsign->text() == "N0CALL" &&
+                   destination->text() == "M17-M17 C" && crc->text() == "Valid" &&
+                   losses->text() == "0" && type->text() == "End of transmission" &&
+                   tone->text() != QStringLiteral("—");
+        }
+        QThread::msleep(5);
+    } while (timeout.elapsed() < 5000);
+    return false;
+}
+
 int main(int argc, char** argv)
 {
     const auto fail = [](int line) {
@@ -45,6 +105,10 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--m17") {
+        return m17_replay(app, QString::fromLocal8Bit(argv[2])) ? 0
+                                                               : fail(__LINE__);
+    }
     if (!plot_margins()) {
         return fail(__LINE__);
     }

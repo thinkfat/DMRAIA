@@ -2,6 +2,7 @@
 #include "decoder.h"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
+#include "m17_receiver.hpp"
 #include "modulation.hpp"
 #include "power_calibration.hpp"
 #include "rtl_input.hpp"
@@ -47,6 +48,7 @@ struct InputProfile {
     PlotScale scale;
     bool live = false;
     bool cu8 = false;
+    Protocol protocol = Protocol::dmr;
     ReceiveFilter receive_filter = ReceiveFilter::rrc;
     std::string file;
     int rate = 64000;
@@ -54,6 +56,7 @@ struct InputProfile {
     RtlSettings rtl;
     RtlGainLevels recorded_gain;
     PowerOffsets power_offsets;
+    bool raw_iq() const { return rate != 64000 && rate != 48000; }
 };
 struct MeasurementReadings {
     std::optional<double> correlation;
@@ -76,6 +79,7 @@ struct DisplayFrame {
     std::optional<SpectrumReadings> spectrum_readings;
     std::optional<double> power_calibration_offset_db;
     std::string pattern;
+    std::optional<M17Status> m17;
     MeasurementReadings measurements;
     ModulationReading modulation;
     double plot_center_hz = 0;
@@ -137,6 +141,10 @@ public:
     {
         return active.load();
     }
+    int audio_mode() const
+    {
+        return active_protocol.load() == Protocol::m17 ? 0 : selection.load();
+    }
     static int audio_channels(int mode)
     {
         return mode == DMR_VOICE_BOTH || mode == both_downmix ? 2 : 1;
@@ -149,13 +157,15 @@ public:
 private:
     void run(const InputProfile&);
     bool receive(const InputProfile&, RtlInput*, std::ifstream&);
-    void open_capture(const RtlSettings&, int bandwidth, const RtlGainLevels&);
+    void open_capture(const RtlSettings&, int bandwidth, const RtlGainLevels&,
+                      Protocol);
     void write_capture(IqCaptureFormat, const void* data, std::size_t bytes);
     void finish_capture();
     void fail_capture(const std::exception&);
     std::thread worker;
     std::atomic<bool> stopping{false};
     std::atomic<bool> active{false};
+    std::atomic<Protocol> active_protocol{Protocol::dmr};
     std::mutex mx;
     std::deque<int16_t> audio;
     int queued_slot = 2;

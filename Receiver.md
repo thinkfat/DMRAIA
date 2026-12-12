@@ -18,12 +18,17 @@ flowchart TD
     MIX -->|"narrow IQ · 64 kS/s"| CH["Channel IQ"]
     MIX -->|"wide IQ · 64 kS/s"| SPEC["IQ resampling and spectrum analysis"]
     PRE["Channel IQ replay · CF32"] -->|"64 kS/s"| CH
+    M17IQ["M17 Channel IQ replay · 48 kS/s"] --> FM
+    M17IQ --> SPEC
     CH -.-> CCAP["Channel IQ capture · CF32 · live input only"]
     CH -->|"activity input and spectrum fallback"| SPEC
     CH --> FM["FM discriminator and power"]
     FM -->|"frequency and power · 48 kS/s"| FILTER["Receive filter · RRC, RC or bypass"]
-    FILTER -->|"frequency in Hz and aligned power · 48 kS/s"| TIMING["Symbol timing and sync"]
-    FILTER -->|"continuous frequency in Hz · 48 kS/s"| VOICE["Burst and voice decoder"]
+    FILTER -->|"DMR"| TIMING["DMR symbol timing and sync"]
+    FILTER -->|"DMR"| VOICE["DMR burst and voice decoder"]
+    FILTER -->|"M17"| M17["M17 frame sync and decoding"]
+    M17 -->|"verified symbols and eye traces"| MOD
+    M17 -->|"frame status and error counters"| SNAP
     SPEC --> SNAP["Display snapshot"]
     TIMING -->|"verified symbols and eye traces"| MOD["4FSK modulation measurements"]
     MOD --> SNAP
@@ -35,12 +40,12 @@ flowchart TD
 | Stream | Rate | Representation and use |
 | --- | --- | --- |
 | Raw IQ | 225,001–300,000 or 900,001–3,200,000 complex samples/s | RTL-SDR supplies interleaved unsigned I/Q bytes. Raw replay also accepts interleaved little-endian float32 I/Q. |
-| Channel IQ | 64 kS/s | Centered complex baseband in interleaved float32. Feeds the FM path and the spectrum activity detector. |
+| Channel IQ | 64 kS/s, or native M17 replay at 48 kS/s | Centered complex baseband in interleaved float32. Feeds the FM path and the spectrum activity detector. |
 | Wide IQ | 64 kS/s | Centered complex baseband with a wider passband. Supplies adjacent-channel information and shares the channel IQ clock and group delay. |
 | Spectrum IQ | 48 kS/s | Complex samples for the FFT and a synchronized channel IQ stream for activity detection. |
 | Discriminator and power | 48 kS/s | Paired real float32 streams. Frequency is in Hz and power is linear relative to the digital IQ scale. |
 | Symbol decisions | 4,800 symbols/s nominal | Real frequency samples in Hz at the recovered symbol phase. The measurement stream advances only while timing is valid. |
-| Decoded audio | 8 kHz per channel | Signed 16-bit PCM from an optional decoder plugin. |
+| Decoded audio | 8 kHz per channel | Signed 16-bit PCM from an optional decoder plugin. M17 plays mono speech on both channels. |
 
 ## Input and channelization
 
@@ -221,6 +226,54 @@ spectrum noise density. The GUI updates Channel SNR while sync reports
 **Sync locked · measuring** and holds the last valid value during
 pauses.
 
+### M17 timing and measurements
+
+The M17 branch runs on the same 48 kS/s discriminator clock. Native
+48 kS/s Channel IQ skips the rate conversion for both FM and spectral
+analysis. The RRC receive filter has roll-off 0.5 and delays the
+aligned power stream by its 50-sample group delay.
+
+The receiver acquires on a Link Setup or BERT sync word following the
+corresponding preamble. It can also join a stream at a strong stream
+sync followed by a decodable payload and LICH chunk. It estimates sampling phase, frequency offset,
+deviation and polarity, then looks for each following sync near its
+expected position 40 ms later. This supplies symbol and eye samples to
+the shared modulation estimator. Sync BER counts hard-decision errors
+in accepted frame sync words. The receiver releases lock at an end
+marker or after three consecutive missing syncs. The lost-frame
+counter measures gaps confirmed by a subsequent sync while tracking.
+
+The BERT path reverses randomization and interleaving and uses soft
+Viterbi decoding. It acquires PRBS9 sequence alignment on 18 consecutive
+matching bits. After acquisition it compares each decoded bit with the
+local generator and reacquires if 25 of the last 128 bits are in error.
+Missing frames advance the generator by 197 bits without adding to the
+BER denominator. The LSF path verifies its own CRC before showing callsigns.
+[M17 specification](https://spec.m17project.org/files/M17_spec.pdf#page=60)
+
+### M17 voice and packet decoding
+
+Stream frames contain a Golay-protected LICH chunk and a
+convolutionally encoded payload. Six five-byte LICH chunks from the
+same cycle reconstruct one LSF. The receiver checks the CRC of the
+reconstructed LSF before using its addresses and TYPE. Stream audio
+requires a verified TYPE that identifies an unencrypted voice mode.
+A soft Viterbi metric screens payloads because stream payloads have
+no per-frame CRC.
+
+The Codec 2 plugin turns each 40 ms voice payload into 320 PCM samples.
+The 3200-bit/s mode consumes both eight-byte halves as consecutive
+20 ms codec frames. Voice+Data consumes the first half as 1600-bit/s
+speech and shows the second half as data. The GUI feeds mono PCM to the
+existing stereo playback path. The CLI writes duplicate stereo channels.
+
+In packet mode, the receiver appends numbered 25-byte chunks in sequence.
+The final frame specifies how many bytes to append, including the packet
+CRC. A gap or inconsistent counter discards the assembly. For a complete
+packet, the CRC covers the application protocol identifier and payload.
+Valid SMS packets are displayed as text.
+[M17 stream and packet formats](https://spec.m17project.org/files/M17_spec.pdf#page=23)
+
 ## Burst events, slot state, and audio
 
 [The burst decoder](native/voice/decoder.cpp) receives the continuous
@@ -257,7 +310,7 @@ in its processing loop and also uses the USB reader thread for live input.
 | `dmr-usb` | On live input, places receiver bytes in the USB ring. |
 | `dmr-rf` | Reads the ring or file, normalizes raw bytes, runs the channelizer, and sends 64 kS/s IQ blocks. |
 | `dmr-channel` | Computes spectrum and waterfall, then sends aligned 48 kS/s frequency and power blocks. |
-| `dmr-timing` | Updates sync, SNR and modulation measurements, then passes continuous frequency onward for decoding. |
+| `dmr-timing` | In DMR mode, updates sync, SNR and modulation measurements, then passes frequency onward for decoding. In M17 mode, decodes link setup, stream, packet and BERT payloads, queues optional PCM, and sends jobs directly to the plot worker. |
 | `dmr-voice` | Updates slot state, queues PCM, and adds slot metadata to display jobs. |
 | `dmr-plots` | Builds the plot buffers and publishes an immutable snapshot for the GUI thread. |
 

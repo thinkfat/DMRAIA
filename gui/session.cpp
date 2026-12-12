@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "m17_audio.hpp"
 
 #include "analyzer.hpp"
 #include "dsp_stage.hpp"
@@ -219,6 +220,7 @@ void Session::start(InputProfile p)
     rf_gain = p.rtl.gain_tenths;
     if_gain = p.rtl.if_db.value_or(2);
     frequency = p.rtl.channel;
+    active_protocol = p.protocol;
     audio_available = false;
     stopping = false;
     active = true;
@@ -294,7 +296,8 @@ CaptureStatus Session::capture_status()
 }
 void Session::open_capture(const RtlSettings& rtl,
                            int bandwidth,
-                           const RtlGainLevels& gain)
+                           const RtlGainLevels& gain,
+                           Protocol protocol)
 {
     const auto request = capture_status();
     if (request.phase != CapturePhase::starting) {
@@ -302,7 +305,7 @@ void Session::open_capture(const RtlSettings& rtl,
     }
     try {
         capture = std::make_unique<IqCapture>(request.file, request.format);
-        capture->describe(rtl, bandwidth, gain);
+        capture->describe(rtl, bandwidth, gain, protocol);
         std::lock_guard<std::mutex> l(mx);
         if (capture_phase == CapturePhase::starting) {
             capture_phase = CapturePhase::recording;
@@ -360,7 +363,7 @@ void Session::clear_audio()
 std::size_t Session::take_audio(int16_t* dst, std::size_t n, int channels)
 {
     std::lock_guard<std::mutex> l(mx);
-    if (queued_slot != selection || channels != audio_channels(queued_slot)) {
+    if (queued_slot != audio_mode() || channels != audio_channels(queued_slot)) {
         return 0;
     }
     n = std::min(n, audio.size() / channels);
@@ -371,7 +374,10 @@ std::size_t Session::take_audio(int16_t* dst, std::size_t n, int channels)
 void Session::run(const InputProfile& p)
 {
     name_current_thread("dmr-rf");
-    const bool raw = p.rate != 64000;
+    const bool raw = p.raw_iq();
+    if (p.rate == 48000 && (p.protocol != Protocol::m17 || p.cu8)) {
+        throw std::runtime_error("48 kS/s Channel IQ requires M17 and CF32");
+    }
     std::ifstream file;
     std::unique_ptr<RtlInput> rtl;
     InputProfile current = p;
@@ -412,17 +418,26 @@ void Session::run(const InputProfile& p)
 }
 bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
 {
-    const bool raw = p.rate != 64000;
+    const bool raw = p.raw_iq();
     std::optional<RawFrontend> rf;
     if (raw) {
         rf.emplace(p.rate, p.rtl.offset, p.bandwidth);
     }
+    std::optional<M17Receiver> m17;
+    std::optional<M17Audio> m17_audio;
     std::unique_ptr<void, decltype(&dmr_voice_destroy)> voice(
-        dmr_voice_create(1), dmr_voice_destroy);
-    if (!voice) {
-        throw std::bad_alloc();
+        nullptr, dmr_voice_destroy);
+    if (p.protocol == Protocol::m17) {
+        m17.emplace();
+        m17_audio.emplace();
+    } else {
+        voice.reset(dmr_voice_create(1));
+        if (!voice) {
+            throw std::bad_alloc();
+        }
     }
-    const bool has_audio = dmr_voice_has_audio(voice.get());
+    const bool has_audio = m17_audio ? bool(*m17_audio)
+                                    : dmr_voice_has_audio(voice.get());
     audio_available = has_audio;
     struct IqBlock {
         std::vector<float> channel;
@@ -524,6 +539,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     std::size_t tone_count = 0;
     Analyzer timing;
     Output out;
+    M17Samples m17_samples;
+    std::vector<M17LinkSetup> m17_events;
+    std::vector<M17VoiceFrame> m17_voice;
     Modulation modulation(p.scale.eye_traces);
     std::optional<int> previous_threshold;
     bool previous_track = false;
@@ -538,7 +556,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     const double fit_weight = measurement_weight(64 * 10);
     DspStage<SymbolInput> symbols("dmr-timing", [&](SymbolInput in) {
         if (in.reset_timing) {
-            timing = Analyzer{};
+            if (m17) {
+                m17.emplace();
+                clear_audio();
+            } else {
+                timing = Analyzer{};
+            }
             modulation = Modulation(p.scale.eye_traces);
             history = {};
             offset_sum = 0;
@@ -555,18 +578,33 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             averages = {};
             displayed = {};
         }
-        if (in.threshold != previous_threshold) {
+        if (!m17 && in.threshold != previous_threshold) {
             timing.set_threshold(in.threshold);
             previous_threshold = in.threshold;
         }
         bool track = tracking;
-        if (track != previous_track) {
+        if (!m17 && track != previous_track) {
             timing.set_tracking(track, out);
             previous_track = track;
         }
         if (!in.hz.empty()) {
-            timing.process(in.hz.data(), in.power.data(), in.hz.size(), out);
-            for (float symbol : out.symbols) {
+            if (m17) {
+                m17->process(in.hz.data(), in.power.data(), in.hz.size(),
+                             m17_events, &m17_samples, in.threshold,
+                             has_audio ? &m17_voice : nullptr);
+                for (const auto& voice_frame : m17_voice) {
+                    const auto decoded = m17_audio->decode(voice_frame);
+                    std::lock_guard<std::mutex> lock(mx);
+                    queued_slot = audio_mode();
+                    audio.insert(audio.end(), decoded.begin(), decoded.end());
+                    while (audio.size() > 2048) {
+                        audio.pop_front();
+                    }
+                }
+            } else {
+                timing.process(in.hz.data(), in.power.data(), in.hz.size(), out);
+            }
+            for (float symbol : m17 ? m17_samples.symbols : out.symbols) {
                 if (!modulation.symbol(symbol)) {
                     continue;
                 }
@@ -594,14 +632,34 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 fit_pos = (fit_pos + 1) % history.size();
                 fit_count = std::min(fit_count + 1, history.size());
             }
-            for (auto& e : out.eyes) {
+            for (const auto& e : m17 ? m17_samples.eyes : out.eyes) {
                 modulation.eye(e);
             }
         }
         if (in.display) {
             auto& f = *in.display->frame;
-            auto status = timing.status();
-            f.measuring = std::get<bool>(status.at("stream_valid"));
+            std::optional<double> correlation;
+            std::optional<double> snr;
+            std::optional<double> sync_ber;
+            if (m17) {
+                const auto& status = m17->status();
+                f.m17 = status;
+                f.measuring = f.locked = status.locked;
+                correlation = status.correlation;
+                if (status.sync_bits) {
+                    sync_ber = double(status.sync_errors) / status.sync_bits;
+                }
+            } else {
+                const auto status = timing.status();
+                f.measuring = std::get<bool>(status.at("stream_valid"));
+                f.locked = std::get<bool>(status.at("locked"));
+                f.pattern = std::get<std::string>(status.at("sync_pattern"));
+                correlation = std::get<double>(status.at("sync_correlation"));
+                snr = std::get<double>(status.at("channel_snr_db"));
+                if (f.measuring) {
+                    sync_ber = timing.sync_ber();
+                }
+            }
             f.modulation = modulation.reading();
             if (f.measuring) {
                 if (!previous_measuring) {
@@ -611,12 +669,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 const auto weight = measurement_weight(
                     previous_measuring ? f.samples - previous_snapshot
                                        : in.hz.size());
-                smooth_signal(averages.snr,
-                              std::get<double>(status.at("channel_snr_db")),
-                              weight);
-                smooth_signal(averages.correlation,
-                              std::get<double>(status.at("sync_correlation")),
-                              weight);
+                if (snr) {
+                    smooth_signal(averages.snr, *snr, weight);
+                }
+                if (correlation) {
+                    smooth_signal(averages.correlation, *correlation, weight);
+                }
                 const bool update_panel =
                     f.samples - panel_updated >= measurement_interval;
                 if (update_panel || !displayed.snr) {
@@ -626,7 +684,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                     displayed.correlation = averages.correlation;
                 }
                 if (update_panel || !displayed.sync_ber) {
-                    displayed.sync_ber = timing.sync_ber();
+                    displayed.sync_ber = sync_ber;
                 }
                 if (f.modulation.valid &&
                     (update_panel || !displayed.modulation.symbols)) {
@@ -639,9 +697,18 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             previous_snapshot = f.samples;
             previous_measuring = f.measuring;
             f.elapsed_samples = elapsed_samples;
-            f.locked = std::get<bool>(status.at("locked"));
-            f.pattern = std::get<std::string>(status.at("sync_pattern"));
             f.measurements = displayed;
+            if (m17) {
+                f.measurements.sync_ber = sync_ber;
+                if (!f.measurements.correlation) {
+                    f.measurements.correlation = correlation;
+                }
+                f.modulation.valid &= f.measuring;
+                // A short M17 transmission can entirely fit between updates.
+                if (averages.modulation.symbols && !f.measuring) {
+                    f.measurements.modulation = averages.modulation;
+                }
+            }
             f.measurements.modulation.valid = f.modulation.valid;
             if (fit_count) {
                 f.modulation.offset = offset_sum / fit_count;
@@ -655,12 +722,18 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             }
             in.display->modulation = modulation;
         }
-        decoder.push(
-            {std::move(in.hz), std::move(in.display), in.reset_timing});
+        if (m17) {
+            if (in.display) {
+                plots.submit(std::move(in.display));
+            }
+        } else {
+            decoder.push(
+                {std::move(in.hz), std::move(in.display), in.reset_timing});
+        }
     });
 
     auto filter = receive_filter.load();
-    ChannelFrontend frontend(filter);
+    ChannelFrontend frontend(filter, p.rate == 48000 ? 48000 : 64000);
     ChannelBlock block;
     Spectrum spec(raw, -75, p.scale.noise_floor, true, p.scale.spectrum);
     IQResampler rc;
@@ -685,7 +758,14 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             spectrum_displayed.reset();
         }
         spec.set_threshold(in.threshold);
-        rc.process(in.channel.data(), count, c48);
+        if (p.rate == 48000) {
+            c48.resize(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                c48[i] = {in.channel[2 * i], in.channel[2 * i + 1]};
+            }
+        } else {
+            rc.process(in.channel.data(), count, c48);
+        }
         if (raw) {
             rw.process(in.wide.data(), count, w48);
         }
@@ -819,7 +899,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         std::size_t count;
         if (rtl) {
             if (capture_phase == CapturePhase::starting) {
-                open_capture(p.rtl, applied_bw, rtl->applied_gains());
+                open_capture(
+                    p.rtl, applied_bw, rtl->applied_gains(), p.protocol);
                 if (capture && capture_phase == CapturePhase::recording) {
                     // Discard queued samples from before the recording's gain settings.
                     rtl->restart_with_gains(applied_gain,
