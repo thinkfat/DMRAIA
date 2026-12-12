@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.1 · 2026-12-12
+
+### Fixed
+
+- Fixed a crash when the power calibration result dialog stayed open.
+  The progress timer now stops before the calibration result is read.
+
 ## v1.1.0 · 2026-12-12
 
 ### Added
