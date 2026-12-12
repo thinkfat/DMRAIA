@@ -53,7 +53,7 @@ comparably recent Linux distributions. Desktop audio uses PulseAudio or PipeWire
 interface. Live reception requires host USB permissions for the RTL-SDR device.
 
 Run the workflow manually to download a test build from the Actions run.
-Pushing a version tag such as `v1.0.1` creates or updates the GitHub Release
+Pushing a version tag such as `v1.1.0` creates or updates the GitHub Release
 for that tag with the AppImage and its SHA-256 checksum. The AppImage
 contains the analyzer's license and README under
 `usr/share/doc/dmr-analyzer/`. Release filenames include the tag. A
@@ -61,9 +61,9 @@ manual branch build uses the first 12 characters of the commit hash. To
 run the AppImage:
 
 ```sh
-sha256sum --check DMR-Analyzer-v1.0.1-x86_64.AppImage.sha256
-chmod +x DMR-Analyzer-v1.0.1-x86_64.AppImage
-./DMR-Analyzer-v1.0.1-x86_64.AppImage
+sha256sum --check DMR-Analyzer-v1.1.0-x86_64.AppImage.sha256
+chmod +x DMR-Analyzer-v1.1.0-x86_64.AppImage
+./DMR-Analyzer-v1.1.0-x86_64.AppImage
 ```
 
 On systems without FUSE support, run it with `--appimage-extract-and-run`.
@@ -72,7 +72,7 @@ For a local AppImage build on Ubuntu 24.04, install the workflow
 dependencies and run:
 
 ```sh
-bash packaging/appimage/build.sh build-appimage dist v1.0.1
+bash packaging/appimage/build.sh build-appimage dist v1.1.0
 ```
 
 ### macOS development builds

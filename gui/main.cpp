@@ -9,7 +9,7 @@ int main(int argc, char** argv)
     QSurfaceFormat::setDefaultFormat(Waterfall3D::surface_format());
 #endif
     QApplication app(argc, argv);
-    app.setApplicationVersion(QStringLiteral("1.0.1"));
+    app.setApplicationVersion(QStringLiteral("1.1.0"));
     const auto locale = QLocale::system();
     QTranslator qt;
     QTranslator analyzer;

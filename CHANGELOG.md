@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.1.0 · 2026-12-12
+
+### Added
+
+- M17 reception in the GUI and CLI with 48 or 64 kS/s Channel IQ replay
+  and an RRC receive filter with roll-off 0.5. Select the protocol in
+  **Reception → Protocol** or with `--protocol m17`. New IQ captures
+  record the protocol in their metadata.
+- M17 callsigns and CRC status from Link Setup Frames and reconstructed
+  stream LICH. The analyzer reports sync BER, PRBS9 BERT BER, and missing
+  frames separately. CRC-verified SMS packets appear as UTF-8 text.
+- An optional Codec 2 plugin for 3200-bit/s voice and 1600-bit/s
+  Voice+Data streams. Audio plays on both stereo channels, and the CLI
+  can export stereo WAV.
+- A WAV-to-IQ tool and conformance-based replay tests for M17.
+- An optional OpenGL 3D waterfall with 2×2 supersampling.
+
+### Changed
+
+- CMake builds include M17 by default. DMR is the default receive protocol.
+- New rows enter the 2D waterfall at the bottom and scroll upward.
+
+### Fixed
+
+- OBW99 is withheld when residual noise exceeds the one-percent power
+  budget, preventing inflated bandwidth readings on weak signals.
+- Qt's headless platforms use the 2D waterfall, avoiding a startup crash
+  on systems where the platform plugin cannot host an OpenGL widget.
+
 ## v1.0.1 · 2026-12-10
 
 ### Added
