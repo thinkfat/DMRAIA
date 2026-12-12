@@ -12,6 +12,10 @@
 static bool plot_margins()
 {
     Plots plots(dmr::PlotScale{});
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen") &&
+        plots.set_waterfall_3d(true)) {
+        return false;
+    }
     plots.resize(646, 486);
     const auto image = plots.grab().toImage();
     const auto pixel = [&](int x, int y) {

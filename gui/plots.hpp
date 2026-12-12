@@ -3,6 +3,7 @@
 #include "waterfall_3d.hpp"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
 #include <QImage>
 #include <QLocale>
 #include <QMouseEvent>
@@ -22,7 +23,7 @@ class Plots : public QWidget {
     std::shared_ptr<const dmr::DisplayFrame> frame;
     QImage water;
     QImage eye;
-    Waterfall3D waterfall_3d{this};
+    std::unique_ptr<Waterfall3D> waterfall_3d;
     bool waterfall_3d_enabled = false;
     QRect waterfall_area;
     const QColor border{"#0c1320"};
@@ -99,7 +100,13 @@ public:
         : scale(scale)
     {
         // Qt chooses the native surface when the main window first opens.
-        waterfall_3d.hide();
+        // Headless Qt plugins cannot host a QOpenGLWidget.
+        const auto platform = QGuiApplication::platformName();
+        if (platform != QStringLiteral("offscreen") &&
+            platform != QStringLiteral("minimal")) {
+            waterfall_3d = std::make_unique<Waterfall3D>(this);
+            waterfall_3d->hide();
+        }
         setMouseTracking(true);
     }
 
@@ -158,18 +165,21 @@ private:
 public:
     bool set_waterfall_3d(bool enabled)
     {
+        if (!waterfall_3d) {
+            return !enabled;
+        }
         if (enabled) {
-            waterfall_3d.setGeometry(waterfall_area);
-            waterfall_3d.set_frame(frame);
-            waterfall_3d.show();
-            if (!waterfall_3d.ready()) {
-                waterfall_3d.hide();
-                waterfall_3d.set_frame({});
+            waterfall_3d->setGeometry(waterfall_area);
+            waterfall_3d->set_frame(frame);
+            waterfall_3d->show();
+            if (!waterfall_3d->ready()) {
+                waterfall_3d->hide();
+                waterfall_3d->set_frame({});
                 return false;
             }
         } else {
-            waterfall_3d.hide();
-            waterfall_3d.set_frame({});
+            waterfall_3d->hide();
+            waterfall_3d->set_frame({});
         }
         waterfall_3d_enabled = enabled;
         update();
@@ -204,7 +214,7 @@ public:
             }
         }
         if (waterfall_3d_enabled) {
-            waterfall_3d.set_frame(frame);
+            waterfall_3d->set_frame(frame);
         }
         update();
     }
@@ -363,7 +373,7 @@ protected:
             if (waterfall_3d_enabled) {
                 QTimer::singleShot(0, this, [this] {
                     if (waterfall_3d_enabled) {
-                        waterfall_3d.setGeometry(waterfall_area);
+                        waterfall_3d->setGeometry(waterfall_area);
                     }
                 });
             }
