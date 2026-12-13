@@ -446,6 +446,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         bool final;
         bool reset_spectrum;
         std::optional<double> power_offset;
+        bool reset_level_window;
     };
     struct SymbolInput {
         std::vector<float> hz;
@@ -453,6 +454,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         std::unique_ptr<PlotJob> display;
         int threshold;
         bool reset_timing;
+        bool reset_level_window;
     };
     struct VoiceInput {
         std::vector<float> hz;
@@ -543,6 +545,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     std::vector<M17LinkSetup> m17_events;
     std::vector<M17VoiceFrame> m17_voice;
     Modulation modulation(p.scale.eye_traces);
+    LevelAnalysis level_analysis;
+    uint64_t level_request_seen = 0;
     std::optional<int> previous_threshold;
     bool previous_track = false;
     bool previous_measuring = false;
@@ -555,6 +559,14 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     // Each accepted fit adds one hop of 64 symbols at ten samples per symbol.
     const double fit_weight = measurement_weight(64 * 10);
     DspStage<SymbolInput> symbols("dmr-timing", [&](SymbolInput in) {
+        const auto request = level_request.load();
+        if (request != level_request_seen) {
+            level_analysis.configure(request & 0xffff);
+            level_request_seen = request;
+        } else if (in.reset_timing || in.reset_level_window ||
+                   (previous_threshold && in.threshold != previous_threshold)) {
+            level_analysis.reset();
+        }
         if (in.reset_timing) {
             if (m17) {
                 m17.emplace();
@@ -578,8 +590,10 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             averages = {};
             displayed = {};
         }
-        if (!m17 && in.threshold != previous_threshold) {
-            timing.set_threshold(in.threshold);
+        if (in.threshold != previous_threshold) {
+            if (!m17) {
+                timing.set_threshold(in.threshold);
+            }
             previous_threshold = in.threshold;
         }
         bool track = tracking;
@@ -603,6 +617,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 }
             } else {
                 timing.process(in.hz.data(), in.power.data(), in.hz.size(), out);
+            }
+            if (request & 0xffff) {
+                level_analysis.consume(
+                    m17 ? m17_samples.symbols : out.symbols,
+                    m17 ? m17_samples.symbol_breaks : out.symbol_breaks,
+                    [](const LevelWindow&) {});
             }
             for (float symbol : m17 ? m17_samples.symbols : out.symbols) {
                 if (!modulation.symbol(symbol)) {
@@ -638,6 +658,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         if (in.display) {
             auto& f = *in.display->frame;
+            f.level_window = level_analysis.reading();
+            f.level_request = request;
             std::optional<double> correlation;
             std::optional<double> snr;
             std::optional<double> sync_ber;
@@ -822,7 +844,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                       std::move(block.power),
                       std::move(job),
                       in.threshold,
-                      timing_changed});
+                      timing_changed,
+                      in.reset_level_window});
     });
     std::vector<float> iq(8192);
     std::array<unsigned char, 8192> bytes{};
@@ -849,6 +872,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     };
     auto power_offset = resolve_offset();
     bool reset_spectrum = false;
+    bool reset_level_window = false;
     bool retuning = false;
     while (!stopping) {
         int bw = bandwidth.load();
@@ -865,6 +889,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             break;
         }
         if (rf && bw != applied_bw) {
+            reset_level_window = true;
             rf->set_bandwidth(bw);
             applied_bw = bw;
             profile = power_profile_key(device, p.rtl, applied_bw);
@@ -875,6 +900,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             }
         }
         if (rtl && (gain != applied_gain || if_changed)) {
+            reset_level_window = true;
             const auto if_db = db >= 3 ? std::optional<int>(db) : std::nullopt;
             const auto first = p.power_offsets.lower_bound(profile);
             const bool calibrated_profile =
@@ -909,6 +935,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                                                 : std::nullopt);
                     rf.emplace(p.rate, p.rtl.offset, applied_bw);
                     reset_spectrum = true;
+                    reset_level_window = true;
                 }
             }
             count = rtl->read(bytes.data(), bytes.size()) / 2;
@@ -935,7 +962,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             }
         }
         IqBlock input{
-            {}, {}, threshold.load(), false, reset_spectrum, power_offset};
+            {}, {}, threshold.load(), false, reset_spectrum, power_offset,
+            reset_level_window};
         if (rf) {
             rf->process(iq.data(), count, input.channel, &input.wide);
         } else {
@@ -948,6 +976,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         channel.push(std::move(input));
         reset_spectrum = false;
+        reset_level_window = false;
         input_pairs += count;
         if (!rtl) {
             std::this_thread::sleep_until(
@@ -959,7 +988,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         rtl->stop();
     }
     channel.push(
-        {{}, {}, threshold.load(), true, reset_spectrum, power_offset});
+        {{}, {}, threshold.load(), true, reset_spectrum, power_offset,
+         reset_level_window});
     channel.finish();
     symbols.finish();
     decoder.finish();

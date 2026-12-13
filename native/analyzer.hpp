@@ -31,6 +31,8 @@ struct Event {
 };
 struct Output {
     std::vector<float> symbols;
+    // Breaks precede these indices in this call's symbols, including its end.
+    std::vector<std::size_t> symbol_breaks;
     std::vector<std::array<float, 480>> eyes;
     std::vector<Event> events;
 };
@@ -116,6 +118,7 @@ private:
     bool locked = false;
     bool valid = false;
     bool clean = false;
+    bool measuring_symbols = false;
     std::string source = "WAIT_SYNC";
     std::string mode = "ACQUIRE";
     std::string reason = "INIT";

@@ -2,11 +2,13 @@
 #include "decoder.h"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
+#include "level_export.hpp"
 #include "m17_receiver.hpp"
 #include "m17_audio.hpp"
 #include "modulation.hpp"
 #include "raw_frontend.hpp"
 #include "rtl_input.hpp"
+#include "version.hpp"
 #include "slot_state.hpp"
 #include "spectrum.hpp"
 
@@ -45,6 +47,10 @@ struct Options {
     fs::path states;
     fs::path checkpoints;
     fs::path measurements;
+    fs::path level_stats;
+    int level_window = dmr::LevelAnalysis::default_window;
+    int level_minimum = dmr::LevelAnalysis::default_minimum_count;
+    int level_mask = dmr::LevelAnalysis::all_levels;
     fs::path spectrum;
     fs::path wide_iq;
     std::vector<int> blocks{4096};
@@ -155,6 +161,20 @@ Options parse(int argc, char** argv)
             o.wide_iq = value;
         } else if (opt == "--measurements") {
             o.measurements = value;
+        } else if (opt == "--level-stats") {
+            o.level_stats = value;
+        } else if (opt == "--level-window") {
+            o.level_window = integer(value, 256, 4096);
+            if (!dmr::LevelAnalysis::valid_window(o.level_window)) {
+                throw std::runtime_error("Expected level window 256/512/1024/2048/4096");
+            }
+        } else if (opt == "--level-min-count") {
+            o.level_minimum = integer(value, 1, 4096);
+        } else if (opt == "--level-fit-mask") {
+            o.level_mask = integer(value, 1, 15);
+            if (!(o.level_mask & (o.level_mask - 1))) {
+                throw std::runtime_error("Level fit requires at least two selected tones");
+            }
         } else if (opt == "--slot-states") {
             o.states = value;
         } else if (opt == "--events") {
@@ -209,6 +229,9 @@ Options parse(int argc, char** argv)
         throw std::runtime_error("Expected raw format cf32 or cu8");
     }
     if (o.live) {
+        if (!o.level_stats.empty()) {
+            throw std::runtime_error("--level-stats requires IQ file replay");
+        }
         if (!o.live->channel) {
             throw std::runtime_error("--rtl requires --channel-hz");
         }
@@ -455,6 +478,47 @@ void replay(const Options& o)
     const int channel_rate = o.channel_rate.value_or(64000);
     const auto receive_filter = o.receive_filter.value_or(
         m17 ? dmr::ReceiveFilter::rrc_05 : dmr::ReceiveFilter::rrc);
+    const auto protocol = m17 ? dmr::Protocol::m17 : dmr::Protocol::dmr;
+    std::unique_ptr<OutputFile> level_output;
+    dmr::LevelAnalysis levels;
+    dmr::M17Samples level_samples;
+    if (!o.level_stats.empty()) {
+        level_output = std::make_unique<OutputFile>(o.level_stats);
+        levels.configure(o.level_window);
+        constexpr const char* filters[] = {"rrc-0.2", "rc-0.5",
+                                           "bypass", "rrc-0.5"};
+        std::ostringstream info;
+        info.imbue(std::locale::classic());
+        info << "{\"kind\":\"metadata\",\"schema_version\":1,\"software\":\"dmr_replay\""
+             << ",\"software_version\":\"" << dmr::software_version
+             << "\",\"protocol\":\""
+             << (m17 ? "m17" : "dmr")
+             << "\",\"signal_stage\":\"symbol_sample_hz\",\"source_kind\":\"iq_file\""
+             << ",\"source\":" << dmr::json_string(o.input.string())
+             << ",\"input_rate\":" << (raw ? o.raw_rate : channel_rate)
+             << ",\"input_format\":\"" << (o.raw_format == "cu8" ? "cu8" : "cf32")
+             << "\",\"rx_filter\":\"" << filters[static_cast<int>(receive_filter)]
+             << "\",\"symbol_rate\":4800,\"sample_clock_hz\":48000"
+             << ",\"gate_dbfs\":-75,\"classification\":\"existing_four_tone_fit\""
+             << ",\"timing\":\"" << (m17 ? "frame_sync" : "native_timing_lock") << '"'
+             << ",\"center_reference\":\"tuned_channel\",\"fit_method\":\"equal_cluster_means\""
+             << ",\"window_symbols\":" << o.level_window
+             << ",\"hop_symbols\":" << dmr::LevelAnalysis::hop
+             << ",\"minimum_count\":" << o.level_minimum
+             << ",\"fit_mask\":" << o.level_mask;
+        if (raw) {
+            info << ",\"channel_bandwidth_hz\":" << o.channel_bw.value_or(12000)
+                 << ",\"tuner_offset_hz\":" << *o.tuner_offset;
+        }
+        info << "}\n";
+        const auto metadata = info.str();
+        level_output->write(metadata.data(), metadata.size());
+    }
+    const auto export_levels = [&](const dmr::LevelWindow& window) {
+        const auto json = dmr::level_json(window, dmr::nominal_inner_hz(protocol),
+                                         o.level_mask, o.level_minimum);
+        level_output->write(json.data(), json.size());
+    };
     dmr::ChannelFrontend frontend(receive_filter, channel_rate);
     const auto spectrum_iq = [&](dmr::IQResampler& resampler,
                                  const float* input, std::size_t count,
@@ -589,8 +653,12 @@ void replay(const Options& o)
         frontend.process(channel, pairs, block);
         if (m17) {
             m17->process(block.hz.data(), block.power.data(), block.hz.size(),
-                         link_setup, nullptr, -75,
+                         link_setup, level_output ? &level_samples : nullptr, -75,
                          m17_audio ? &m17_frames : nullptr);
+            if (level_output) {
+                levels.consume(level_samples.symbols, level_samples.symbol_breaks,
+                               export_levels);
+            }
             for (const auto& link : link_setup) {
                 valid_links += link.crc_ok && !link.from_lich;
                 rejected_links += !link.crc_ok;
@@ -626,6 +694,9 @@ void replay(const Options& o)
         }
         timing.process(
             block.hz.data(), block.power.data(), block.hz.size(), output);
+        if (level_output) {
+            levels.consume(output.symbols, output.symbol_breaks, export_levels);
+        }
         syncs += std::count_if(
             output.events.begin(), output.events.end(), [](const auto& e) {
                 return e.kind == "sync_accepted";
@@ -747,6 +818,9 @@ void replay(const Options& o)
         wav->close();
     }
     events.close();
+    if (level_output) {
+        level_output->close();
+    }
     for (auto& f : dumps) {
         f->close();
     }
@@ -766,6 +840,9 @@ void replay(const Options& o)
         wav->complete = true;
     }
     events.complete = true;
+    if (level_output) {
+        level_output->complete = true;
+    }
     for (auto& f : dumps) {
         f->complete = true;
     }
@@ -807,6 +884,9 @@ int main(int argc, char** argv)
         std::cout << "M17: add --protocol m17 [--channel-rate 48000|64000]"
                      " [--rx-filter rrc-0.5|bypass]. Exports link events"
                      " and optional stereo WAV with a Codec 2 plugin.\n";
+        std::cout << "Level statistics: --level-stats OUT.jsonl"
+                     " [--level-window 256|512|1024|2048|4096]"
+                     " [--level-min-count N] [--level-fit-mask MASK]\n";
         return 0;
     }
     try {

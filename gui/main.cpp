@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include "version.hpp"
 
 #include <QLibraryInfo>
 #include <QTranslator>
@@ -9,7 +10,7 @@ int main(int argc, char** argv)
     QSurfaceFormat::setDefaultFormat(Waterfall3D::surface_format());
 #endif
     QApplication app(argc, argv);
-    app.setApplicationVersion(QStringLiteral("1.1.0"));
+    app.setApplicationVersion(QString::fromLatin1(dmr::software_version));
     const auto locale = QLocale::system();
     QTranslator qt;
     QTranslator analyzer;

@@ -455,6 +455,14 @@ enabled, the eye and histogram subtract a separately smoothed carrier
 estimate from the plotted data. The carrier-offset readout remains relative
 to the tuned center.
 
+**View → Symbol level statistics…** opens a separate window for DMR or M17.
+It shows each level's count, mean and sample standard deviation, adjacent
+spacing and separation, and residuals from an affine offset-and-gain fit.
+Use the checkboxes to select which levels determine the fit and **Reset** to
+start a new window. The count threshold marks preliminary results. For an
+offline export, use `--level-stats levels.jsonl` with `dmr_replay`.
+[Measurement definitions, JSONL fields and replay examples](docs/modulation-analysis-m1.md)
+
 - **4FSK eye diagram.** Overlays two-symbol traces from the matched-filter
   frequency signal. Time in milliseconds is horizontal and frequency
   deviation in Hz is vertical. The density of the traces shows how runs of

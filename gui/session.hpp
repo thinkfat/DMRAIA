@@ -81,6 +81,8 @@ struct DisplayFrame {
     std::string pattern;
     std::optional<M17Status> m17;
     MeasurementReadings measurements;
+    std::optional<LevelWindow> level_window;
+    uint64_t level_request = 0;
     ModulationReading modulation;
     double plot_center_hz = 0;
     std::array<SlotRow, 2> lanes{};
@@ -125,6 +127,12 @@ public:
     std::atomic<int> if_gain{2};
     std::atomic<uint32_t> frequency{0};
     std::atomic<bool> audio_available{false};
+    // The GUI is the only writer. One atomic publishes the window and epoch.
+    std::atomic<uint64_t> level_request{0};
+    void request_level_analysis(unsigned window)
+    {
+        level_request = ((level_request.load() >> 16) + 1) << 16 | window;
+    }
     void start(InputProfile profile);
     void stop();
     ~Session()

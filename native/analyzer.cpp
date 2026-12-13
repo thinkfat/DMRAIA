@@ -212,6 +212,7 @@ void Analyzer::process(const float* hz,
 {
     out.events.clear();
     out.symbols.clear();
+    out.symbol_breaks.clear();
     out.eyes.clear();
     while (n) {
         auto take = std::min(n, 10 - partial);
@@ -303,6 +304,11 @@ void Analyzer::frame(Output& out)
             ++muted;
         }
     }
+    const bool measure = active && locked && valid && level >= off_power;
+    if (measuring_symbols && !measure) {
+        out.symbol_breaks.push_back(out.symbols.size());
+    }
+    measuring_symbols = measure;
     if (locked != was_locked) {
         event(out,
               "lock_state_changed",

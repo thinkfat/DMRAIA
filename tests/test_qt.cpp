@@ -96,6 +96,62 @@ static bool m17_replay(QApplication& app, const QString& file)
     return false;
 }
 
+static bool level_replay(QApplication& app, const QString& file)
+{
+    Window window(file);
+    window.show();
+    auto* action = window.findChild<QAction*>("showLevelDetails");
+    if (!action) {
+        return false;
+    }
+    action->trigger();
+    auto* dialog = window.findChild<QDialog*>("levelDetails");
+    if (!dialog || !dialog->isVisible()) {
+        return false;
+    }
+    auto* tones = dialog->findChild<QTableWidget*>("levelTones");
+    auto* summary = dialog->findChild<QLabel*>("levelFitSummary");
+    auto* quality = dialog->findChild<QSpinBox*>("levelMinimum");
+    auto* size = dialog->findChild<QComboBox*>("levelWindow");
+    auto* reset = dialog->findChild<QPushButton*>("levelReset");
+    auto* all = dialog->findChild<QPushButton*>("levelSelectAll");
+    if (!tones || !summary || !quality || !size || !reset || !all ||
+        quality->value() != 30 || size->currentData().toInt() != 256) {
+        return false;
+    }
+    QElapsedTimer timeout;
+    timeout.start();
+    while (!summary->text().contains("Affine fit") && timeout.elapsed() < 5000) {
+        app.processEvents();
+        QThread::msleep(5);
+    }
+    if (!summary->text().contains("Affine fit") ||
+        tones->item(0, 2)->text() == QStringLiteral("—")) {
+        return false;
+    }
+    for (int row : {0, 1}) {
+        auto* check = qobject_cast<QCheckBox*>(tones->cellWidget(row, 4));
+        if (!check) {
+            return false;
+        }
+        check->setChecked(false);
+    }
+    if (!summary->text().contains("no residual degrees") ||
+        tones->item(0, 5)->text() == QStringLiteral("—")) {
+        return false;
+    }
+    all->click();
+    quality->setValue(4096);
+    if (!tones->item(0, 1)->text().endsWith('*')) {
+        return false;
+    }
+    size->setCurrentIndex(1);
+    reset->click();
+    const bool cleared = tones->item(0, 2)->text() == QStringLiteral("—");
+    dialog->close();
+    return cleared && !dialog->isVisible();
+}
+
 int main(int argc, char** argv)
 {
     const auto fail = [](int line) {
@@ -112,6 +168,10 @@ int main(int argc, char** argv)
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--m17") {
         return m17_replay(app, QString::fromLocal8Bit(argv[2])) ? 0
                                                                : fail(__LINE__);
+    }
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--levels") {
+        return level_replay(app, QString::fromLocal8Bit(argv[2])) ? 0
+                                                                 : fail(__LINE__);
     }
     if (!plot_margins()) {
         return fail(__LINE__);

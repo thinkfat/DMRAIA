@@ -1,6 +1,7 @@
 #pragma once
 #include "audio.hpp"
 #include "config_dialog.hpp"
+#include "level_details.hpp"
 #include "messages.hpp"
 #include "plots.hpp"
 #include "receiver_dialog.hpp"
@@ -69,6 +70,7 @@ class Window : public QWidget {
     QSettings settings{ReceiverConfig::config_path(), QSettings::IniFormat};
     const dmr::PlotScale scale = display_config::load(settings);
     Plots* plots = new Plots(scale);
+    std::unique_ptr<LevelDetails> level_details;
     QComboBox* source = new QComboBox;
     QComboBox* slot = new QComboBox;
     QLineEdit* path = new QLineEdit;
@@ -808,6 +810,15 @@ class Window : public QWidget {
             session.centered = enabled;
         });
         bind("center", center, "checked", &QAction::toggled);
+        view->addAction(tr("Symbol level statistics…"), this, [this] {
+            if (!level_details) {
+                level_details =
+                    std::make_unique<LevelDetails>(session, settings, this);
+            }
+            level_details->show();
+            level_details->raise();
+            level_details->activateWindow();
+        })->setObjectName("showLevelDetails");
         auto* waterfall_3d = view->addAction(tr("3D Waterfall"));
         waterfall_3d->setCheckable(true);
         connect(waterfall_3d, &QAction::toggled, this,
@@ -1107,6 +1118,9 @@ class Window : public QWidget {
             f.reset();
         }
         plots->set(f);
+        if (level_details) {
+            level_details->update_reading(f.get(), protocol);
+        }
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
         state->setText(session_message(session.state()));

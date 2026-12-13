@@ -54,6 +54,8 @@ struct M17Status {
 
 struct M17Samples {
     std::vector<float> symbols;
+    // Breaks precede these indices in this call's symbols, including its end.
+    std::vector<std::size_t> symbol_breaks;
     std::vector<std::array<float, 480>> eyes;
 };
 
@@ -109,6 +111,7 @@ private:
     unsigned missed = 0;
     bool bert = false;
     bool inverted = false;
+    bool measuring_symbols = false;
     bool tentative_stream = false;
     bool new_voice_stream = true;
     unsigned gap = 0;

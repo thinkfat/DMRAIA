@@ -175,8 +175,15 @@ void M17Receiver::process(const float* hz, const float* power, std::size_t count
     }
     if (measurements) {
         measurements->symbols.clear();
+        measurements->symbol_breaks.clear();
         measurements->eyes.clear();
     }
+    const auto break_measurement = [&] {
+        if (measurements && measuring_symbols) {
+            measurements->symbol_breaks.push_back(measurements->symbols.size());
+            measuring_symbols = false;
+        }
+    };
     for (std::size_t i = 0; i < count; ++i) {
         const uint64_t sample = samples++;
         history[sample % ring_size] = hz[i];
@@ -190,8 +197,13 @@ void M17Receiver::process(const float* hz, const float* power, std::size_t count
                 }
             }
             if (phase % samples_per_symbol == 0) {
-                if (measurements && power[i] >= gate_power) {
-                    measurements->symbols.push_back(hz[i]);
+                if (measurements) {
+                    if (power[i] >= gate_power) {
+                        measurements->symbols.push_back(hz[i]);
+                        measuring_symbols = true;
+                    } else {
+                        break_measurement();
+                    }
                 }
                 payload[payload_count++] = (hz[i] - frame->offset) / frame->scale;
                 if (payload_count == payload.size()) {
@@ -210,6 +222,9 @@ void M17Receiver::process(const float* hz, const float* power, std::size_t count
                         decode_bert();
                     }
                     frame.reset();
+                    if (!reading.locked) {
+                        break_measurement();
+                    }
                 }
             }
             continue;
@@ -249,8 +264,12 @@ void M17Receiver::process(const float* hz, const float* power, std::size_t count
         if (candidate && sample >= search_end) {
             accept_sync(*candidate, sample);
             candidate.reset();
+            if (!reading.locked) {
+                break_measurement();
+            }
         } else if (reading.locked &&
                    sample >= expected_sync + tracking_window) {
+            break_measurement();
             expected_sync += frame_samples;
             if (bert) {
                 if (prbs_good == 18) {

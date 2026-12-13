@@ -33,6 +33,89 @@ struct ModulationReading {
         return 3 * inner;
     }
 };
+
+struct LevelMoments {
+    std::size_t count = 0;
+    double mean = 0;
+    double m2 = 0;
+    void add(double hz);
+    std::optional<double> deviation() const;
+};
+
+struct LevelFitDetails {
+    unsigned fit_mask = 0;
+    unsigned fit_count = 0;
+    std::optional<double> offset_hz;
+    std::optional<double> gain;
+    std::optional<double> gain_percent;
+    std::optional<double> gain_db;
+    std::array<std::optional<double>, 4> residual_hz;
+    std::optional<double> nonlinearity_rms_hz;
+    std::array<std::optional<double>, 3> spacing_hz;
+    std::array<std::optional<double>, 3> spacing_percent;
+    std::array<std::optional<double>, 3> separation;
+};
+
+LevelFitDetails analyze_levels(const std::array<LevelMoments, 4>& levels,
+                               double nominal_inner_hz, unsigned fit_mask);
+
+struct LevelWindow {
+    std::array<LevelMoments, 4> levels;
+    uint64_t accepted_symbols = 0;
+    uint64_t segment = 0;
+    std::size_t window_symbols = 0;
+    bool classified = false;
+};
+
+// Separate measurement window using the existing four-tone classifier.
+class LevelAnalysis {
+public:
+    static constexpr int default_window = 256;
+    static constexpr int hop = 64;
+    static constexpr int default_minimum_count = 30;
+    static constexpr unsigned all_levels = 15;
+    static constexpr std::array<int, 5> windows{256, 512, 1024, 2048, 4096};
+    static bool valid_window(int size);
+    void configure(int size);
+    void reset();
+    bool symbol(float hz);
+    const std::optional<LevelWindow>& reading() const
+    {
+        return last;
+    }
+    template <class Publish>
+    void consume(const std::vector<float>& symbols,
+                 const std::vector<std::size_t>& breaks, Publish publish)
+    {
+        if (history.empty()) {
+            return;
+        }
+        std::size_t pos = 0;
+        for (auto boundary : breaks) {
+            while (pos < boundary) {
+                if (symbol(symbols[pos++])) {
+                    publish(*last);
+                }
+            }
+            reset();
+        }
+        while (pos < symbols.size()) {
+            if (symbol(symbols[pos++])) {
+                publish(*last);
+            }
+        }
+    }
+
+private:
+    std::vector<float> history;
+    std::vector<double> values;
+    std::vector<double> sorted;
+    uint64_t count = 0;
+    uint64_t accepted_symbols = 0;
+    uint64_t segment = 0;
+    std::optional<LevelWindow> last;
+};
+
 class Modulation {
 public:
     static constexpr std::size_t default_eye_traces = 200;

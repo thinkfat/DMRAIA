@@ -28,6 +28,7 @@ test: build-make/test_raw build-make/test_spectrum build-make/test_modulation bu
 	./build-make/test_core
 	./build-make/test_frontend
 ifdef DMR_REFERENCE_DIR
+	python3 tests/test_level_replay.py build-make/dmr_replay --dmr-only
 ifeq ($(DMR_REFERENCE_AUDIO),1)
 	$(MAKE) build-make/test_session
 	./build-make/test_session "$(DMR_REFERENCE_DIR)/inputs/dmr_voice_64ksps.cfile" "$(DMR_REFERENCE_DIR)/results/golden/TS2_full.wav"

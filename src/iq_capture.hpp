@@ -1,4 +1,5 @@
 #pragma once
+#include "protocol.hpp"
 #include "raw_frontend.hpp"
 #include "rtl_input.hpp"
 
@@ -10,8 +11,6 @@
 #include <stdexcept>
 
 namespace dmr {
-enum class Protocol { dmr, m17 };
-
 enum class IqCaptureFormat {
     raw,
     channel

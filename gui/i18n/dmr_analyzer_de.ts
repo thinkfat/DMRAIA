@@ -363,6 +363,89 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
         </message>
     </context>
     <context>
+        <name>LevelDetails</name>
+        <message>
+            <source>* Preliminary level statistics</source>
+            <translation>* Vorläufige Pegelstatistik</translation>
+        </message>
+        <message>
+            <source>Affine fit  ·  Offset %1 Hz  ·  Gain %2 (%3 %, %4 dB)  ·  Nonlinearity RMS %5 Hz</source>
+            <translation>Affiner Fit  ·  Offset %1 Hz  ·  Verstärkung %2 (%3 %, %4 dB)  ·  Nichtlinearitäts-RMS %5 Hz</translation>
+        </message>
+        <message>
+            <source>Count</source>
+            <translation>Anzahl</translation>
+        </message>
+        <message>
+            <source>Include %1</source>
+            <translation>%1 einbeziehen</translation>
+        </message>
+        <message>
+            <source>Include in fit</source>
+            <translation>Im Fit</translation>
+        </message>
+        <message>
+            <source>Level</source>
+            <translation>Pegel</translation>
+        </message>
+        <message>
+            <source>Level pair</source>
+            <translation>Paar</translation>
+        </message>
+        <message>
+            <source>Mean (Hz)</source>
+            <translation>Mittelwert (Hz)</translation>
+        </message>
+        <message>
+            <source>Minimum symbols per level</source>
+            <translation>Mindestzahl Symbole je Pegel</translation>
+        </message>
+        <message>
+            <source>Residual (Hz)</source>
+            <translation>Residuum (Hz)</translation>
+        </message>
+        <message>
+            <source>Select all levels</source>
+            <translation>Alle Pegel auswählen</translation>
+        </message>
+        <message>
+            <source>Select at least two measured levels for a valid fit.</source>
+            <translation>Für einen gültigen Fit mindestens zwei gemessene Pegel auswählen.</translation>
+        </message>
+        <message>
+            <source>Separation Q</source>
+            <translation>Trennmaß Q</translation>
+        </message>
+        <message>
+            <source>Spacing (Hz)</source>
+            <translation>Abstand (Hz)</translation>
+        </message>
+        <message>
+            <source>Spacing error (%)</source>
+            <translation>Abstandsfehler (%)</translation>
+        </message>
+        <message>
+            <source>Std. dev. (Hz)</source>
+            <translation>Std.-Abw. (Hz)</translation>
+        </message>
+        <message>
+            <source>Symbol level statistics</source>
+            <translation>Symbolpegelstatistik</translation>
+        </message>
+        <message>
+            <source>Two fitted levels leave no residual degrees of freedom.</source>
+            <translation>Bei zwei Fit-Pegeln bleiben keine Residual-Freiheitsgrade.</translation>
+        </message>
+        <message>
+            <source>Waiting for a complete window of accepted symbols.</source>
+            <translation>Warte auf ein vollständiges Fenster angenommener Symbole.</translation>
+        </message>
+        <message>
+            <source>Window (symbols)</source>
+            <translation>Fenster (Symbole)</translation>
+        </message>
+    </context>
+    <context>
         <name>Window</name>
         <message>
             <source>Start capture</source>
@@ -887,6 +970,10 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>Stream data</source>
             <translation>Stromdaten</translation>
+        </message>
+        <message>
+            <source>Symbol level statistics…</source>
+            <translation>Symbolpegelstatistik…</translation>
         </message>
     </context>
 </TS>

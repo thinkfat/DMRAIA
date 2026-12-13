@@ -49,6 +49,8 @@ if(BUILD_TESTING)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
         add_test(NAME m17_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_m17_replay.py $<TARGET_FILE:dmr_replay>)
+        add_test(NAME level_replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_level_replay.py $<TARGET_FILE:dmr_replay>)
     endif()
     set(DMR_REFERENCE_DIR "" CACHE PATH "Reference fixtures directory (for example tests/reference)")
     option(DMR_REFERENCE_AUDIO "Run PCM reference tests with an installed audio decoder plugin" OFF)
@@ -113,7 +115,9 @@ if(DMR_BUILD_GUI)
     if(BUILD_TESTING AND DMR_BUILD_M17)
         add_test(NAME qt_m17_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_m17_replay.py --gui $<TARGET_FILE:test_qt>)
-        set_tests_properties(qt_m17_replay PROPERTIES
+        add_test(NAME qt_level_replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_level_replay.py --gui $<TARGET_FILE:test_qt>)
+        set_tests_properties(qt_m17_replay qt_level_replay PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DMR_AUDIO_DECODER_DIR=" TIMEOUT 20)
     endif()
 endif()
