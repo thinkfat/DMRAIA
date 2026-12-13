@@ -460,6 +460,10 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>Transfer Analysis</source>
+            <translation>Übertragungsanalyse</translation>
+        </message>
+        <message>
             <source>Oscilloscope</source>
             <translation>Oszilloskop</translation>
         </message>
@@ -1540,6 +1544,312 @@ Keine zuverlässige Grundfrequenz im Messbereich.</translation>
         <message>
             <source>H%1</source>
             <translation>H%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmSweepPlot</name>
+        <message>
+            <source>Relative gain (dB)</source>
+            <translation>Relative Verstärkung (dB)</translation>
+        </message>
+        <message>
+            <source>A1 (Hz RMS)</source>
+            <translation>A1 (Hz effektiv)</translation>
+        </message>
+        <message>
+            <source>Modulation frequency (Hz, log)</source>
+            <translation>Modulationsfrequenz (Hz, logarithmisch)</translation>
+        </message>
+        <message>
+            <source>Input voltage (V RMS)</source>
+            <translation>Eingangsspannung (V effektiv)</translation>
+        </message>
+        <message>
+            <source>No comparable points yet</source>
+            <translation>Noch keine vergleichbaren Messpunkte</translation>
+        </message>
+        <message>
+            <source>Measured input</source>
+            <translation>Gemessener Eingangspegel</translation>
+        </message>
+        <message>
+            <source>Nominal input</source>
+            <translation>Nominaler Eingangspegel</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmSweepPanel</name>
+        <message>
+            <source>Frequency response</source>
+            <translation>Frequenzgang</translation>
+        </message>
+        <message>
+            <source>Level sweep</source>
+            <translation>Pegelsweep</translation>
+        </message>
+        <message>
+            <source>Unrecorded</source>
+            <translation>Nicht erfasst</translation>
+        </message>
+        <message>
+            <source>Nominal</source>
+            <translation>Nominal</translation>
+        </message>
+        <message>
+            <source>Measured externally</source>
+            <translation>Extern gemessen</translation>
+        </message>
+        <message>
+            <source>Sweep type</source>
+            <translation>Messreihe</translation>
+        </message>
+        <message>
+            <source>Target modulation (Hz)</source>
+            <translation>Sollfrequenz (Hz)</translation>
+        </message>
+        <message>
+            <source>In-band suggestions</source>
+            <translation>Frequenzvorschläge</translation>
+        </message>
+        <message>
+            <source>Settling time (ms)</source>
+            <translation>Einschwingzeit (ms)</translation>
+        </message>
+        <message>
+            <source>Input voltage status</source>
+            <translation>Angabe der Eingangsspannung</translation>
+        </message>
+        <message>
+            <source>Input voltage (V RMS)</source>
+            <translation>Eingangsspannung (V effektiv)</translation>
+        </message>
+        <message>
+            <source>FM input…</source>
+            <translation>FM-Eingang…</translation>
+        </message>
+        <message>
+            <source>Sweep files</source>
+            <translation>Messdateien</translation>
+        </message>
+        <message>
+            <source>Export JSON…</source>
+            <translation>JSON exportieren…</translation>
+        </message>
+        <message>
+            <source>Export CSV…</source>
+            <translation>CSV exportieren…</translation>
+        </message>
+        <message>
+            <source>Import JSON…</source>
+            <translation>JSON importieren…</translation>
+        </message>
+        <message>
+            <source>Measured Hz</source>
+            <translation>Gemessen (Hz)</translation>
+        </message>
+        <message>
+            <source>Input V RMS</source>
+            <translation>Eingang (V effektiv)</translation>
+        </message>
+        <message>
+            <source>A1 Hz RMS</source>
+            <translation>A1 (Hz effektiv)</translation>
+        </message>
+        <message>
+            <source>Gain dB</source>
+            <translation>Verstärkung (dB)</translation>
+        </message>
+        <message>
+            <source>THD %</source>
+            <translation>Klirrfaktor (%)</translation>
+        </message>
+        <message>
+            <source>Quality</source>
+            <translation>Qualität</translation>
+        </message>
+        <message>
+            <source>Hz RMS/V RMS</source>
+            <translation>Hz effektiv/V effektiv</translation>
+        </message>
+        <message>
+            <source>AC RMS Hz</source>
+            <translation>AC-Effektivwert (Hz)</translation>
+        </message>
+        <message>
+            <source>Peak +/− Hz</source>
+            <translation>Spitzenhub +/− (Hz)</translation>
+        </message>
+        <message>
+            <source>H2 dBc</source>
+            <translation>H2 (dBc)</translation>
+        </message>
+        <message>
+            <source>H3 dBc</source>
+            <translation>H3 (dBc)</translation>
+        </message>
+        <message>
+            <source>N</source>
+            <translation>N</translation>
+        </message>
+        <message>
+            <source>Carrier offset Hz</source>
+            <translation>Trägerversatz (Hz)</translation>
+        </message>
+        <message>
+            <source>Usable Hz</source>
+            <translation>Nutzbar bis (Hz)</translation>
+        </message>
+        <message>
+            <source>UTC time</source>
+            <translation>UTC-Zeit</translation>
+        </message>
+        <message>
+            <source>Capture cancelled.</source>
+            <translation>Messung abgebrochen.</translation>
+        </message>
+        <message>
+            <source>Select a valid frequency-response point for the reference.</source>
+            <translation>Wähle einen gültigen Frequenzgangpunkt als Referenz.</translation>
+        </message>
+        <message>
+            <source>Set the source tone and input voltage, then capture a point.</source>
+            <translation>Stelle Tonfrequenz und Eingangspegel ein und erfasse danach einen Messpunkt.</translation>
+        </message>
+        <message>
+            <source>Point captured · %1</source>
+            <translation>Messpunkt erfasst · %1</translation>
+        </message>
+        <message>
+            <source>Reception ended before a settled measurement was available.</source>
+            <translation>Der Empfang endete vor einer vollständigen Messung nach der Einschwingzeit.</translation>
+        </message>
+        <message>
+            <source>Waiting for a complete window after settling…</source>
+            <translation>Warte auf ein vollständiges Fenster nach der Einschwingzeit…</translation>
+        </message>
+        <message>
+            <source>Select a frequency…</source>
+            <translation>Frequenz auswählen…</translation>
+        </message>
+        <message>
+            <source>Known passband required</source>
+            <translation>Nutzbarer Durchlassbereich muss bekannt sein</translation>
+        </message>
+        <message>
+            <source>%1 Hz</source>
+            <translation>%1 Hz</translation>
+        </message>
+        <message>
+            <source>No reliable tone</source>
+            <translation>Kein zuverlässiger Messton</translation>
+        </message>
+        <message>
+            <source>Frequency mismatch</source>
+            <translation>Frequenzabweichung</translation>
+        </message>
+        <message>
+            <source>Tone outside usable band</source>
+            <translation>Messton außerhalb des nutzbaren Bereichs</translation>
+        </message>
+        <message>
+            <source>Bandwidth limited · RF bandwidth unknown</source>
+            <translation>Bandbreitenbegrenzt · HF-Bandbreite unbekannt</translation>
+        </message>
+        <message>
+            <source>Bandwidth limited</source>
+            <translation>Bandbreitenbegrenzt</translation>
+        </message>
+        <message>
+            <source>Valid</source>
+            <translation>Gültig</translation>
+        </message>
+        <message>
+            <source>RF bandwidth unknown</source>
+            <translation>HF-Bandbreite unbekannt</translation>
+        </message>
+        <message>
+            <source>%1 nominal</source>
+            <translation>%1 nominal</translation>
+        </message>
+        <message>
+            <source>%1 / %2</source>
+            <translation>%1 / %2</translation>
+        </message>
+        <message>
+            <source>Level plot for target %1 Hz</source>
+            <translation>Pegelkennlinie für Sollfrequenz %1 Hz</translation>
+        </message>
+        <message>
+            <source>Reference %1 Hz · %2 Hz RMS · %3</source>
+            <translation>Referenz %1 Hz · %2 Hz effektiv · %3</translation>
+        </message>
+        <message>
+            <source>Selected</source>
+            <translation>Ausgewählt</translation>
+        </message>
+        <message>
+            <source>Automatic</source>
+            <translation>Automatisch</translation>
+        </message>
+        <message>
+            <source>Reference defaults to the 1 kHz point when available.</source>
+            <translation>Wenn vorhanden, dient der 1-kHz-Punkt als Referenz.</translation>
+        </message>
+        <message>
+            <source>Level sweeps require a nominal or measured input voltage.</source>
+            <translation>Für den Pegelsweep ist eine nominale oder gemessene Eingangsspannung erforderlich.</translation>
+        </message>
+        <message>
+            <source>Export sweep</source>
+            <translation>Messreihe exportieren</translation>
+        </message>
+        <message>
+            <source>CSV files (*.csv)</source>
+            <translation>CSV-Dateien (*.csv)</translation>
+        </message>
+        <message>
+            <source>JSON files (*.json)</source>
+            <translation>JSON-Dateien (*.json)</translation>
+        </message>
+        <message>
+            <source>Import sweep</source>
+            <translation>Messreihe importieren</translation>
+        </message>
+        <message>
+            <source>Replace the current sweep with the imported data?</source>
+            <translation>Aktuelle Messreihe durch importierte Daten ersetzen?</translation>
+        </message>
+        <message>
+            <source>Sweep imported.</source>
+            <translation>Messreihe importiert.</translation>
+        </message>
+        <message>
+            <source>Invalid sweep file. %1</source>
+            <translation>Ungültige Messdatei. %1</translation>
+        </message>
+        <message>
+            <source>Capture point</source>
+            <translation>Messpunkt erfassen</translation>
+        </message>
+        <message>
+            <source>Repeat point</source>
+            <translation>Messpunkt wiederholen</translation>
+        </message>
+        <message>
+            <source>Delete point</source>
+            <translation>Messpunkt löschen</translation>
+        </message>
+        <message>
+            <source>Cancel capture</source>
+            <translation>Messung abbrechen</translation>
+        </message>
+        <message>
+            <source>Use as reference</source>
+            <translation>Als Referenz setzen</translation>
+        </message>
+        <message>
+            <source>Auto reference</source>
+            <translation>Automatische Referenz</translation>
         </message>
     </context>
 </TS>

@@ -31,7 +31,10 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M7 · Live-SDR-Empfang und Replay | PASS | Der Benutzer hat die grundlegende Funktion beider Eingabepfade bestätigt. |
 | M7 · FM-Messung am Live-Signal | BLOCKED | Ein geeignetes FM-Testsignal für die Prüfung der Messwerte fehlt. |
 | M7 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
-| M8 · Manueller Modulationsfrequenzgang und Pegelsweep | TODO | Abhängig von M6 und M7. |
+| M8 · Manueller Modulationsfrequenzgang und Pegelsweep | PASS | Basisband, IQ-Replay, Wiederholung, Referenzwahl sowie Export und Import automatisiert geprüft. |
+| M8 · Manuelle Desktop-Abnahme | PASS | Der Benutzer hat die Transfer-Ansicht mit Ein-Ton-FM-IQ-Dateien und dem synthetischen FM-Stufensweep erfolgreich im Replay geprüft. |
+| M8 · FM-Sweep am Live-Signal | BLOCKED | Die erforderliche Testumgebung für einen kontrollierten Live-Sweep fehlt. |
+| M8 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
 | M9 · Referenzrekonstruktion und Residualanalyse | TODO | Abhängig von M2, M5 und abgeschlossener oder blockierter M8-Abnahme. |
 | M10 · Statische und dynamische Übertragungsfunktion | TODO | Abhängig von M9. |
 | M11 · Automatisierung, Abschlussvalidierung und Dokumentation | TODO | Abhängig von M1–M10. |
@@ -319,3 +322,41 @@ Die ersten 30 s wurden in M4 ausgewertet.
   1-kHz-Signal abgeschlossen und die grundlegende Funktion von
   Live-SDR-Empfang und Replay bestätigt. Für die FM-Messung am Live-Signal
   fehlt ein geeignetes Testsignal. Die macOS-Prüfung steht aus.
+
+## M8-Übergabe
+
+- Ausgangspunkt ist `af803e0` (`M7_handoff`). **Transfer Analysis**
+  ergänzt einen manuellen Frequenzgang und einen Pegelsweep am
+  FM-Messpfad. Die Erfassung verwendet die 48-kS/s-Samplezeit zum
+  Einschwingen, den M7-Harmonikfit und die gültigen FM-Intervalle.
+  Messpunkte lassen sich hinzufügen, wiederholen und löschen.
+- Die logarithmische Frequenzkurve zeigt relativen Hub zur
+  automatisch gewählten oder explizit gesetzten Referenz. Gemessene
+  Eingangsspannungen erlauben eine Empfindlichkeitsangabe in Hz/V.
+  Nominelle Werte sind gekennzeichnet. Die Tabelle enthält zusätzlich
+  AC-RMS, Peaks, H2/H3, THD, Trägerversatz, nutzbare Bandbreite und
+  Qualitätsstatus.
+- JSON speichert Eingabe, Quelle, FFT-Parameter, Sampleintervalle,
+  Messwerte und Referenzwahl für den Wiederimport. CSV ist für
+  die externe Auswertung verfügbar. M7-JSONL enthält zusätzlich die
+  vorzeichenbehafteten Spitzenhübe und den AC-Effektivwert.
+  [Bedienung, Export und synthetischer Sichttest](modulation-analysis-m8.md)
+- Der Basisbandtest prüft alle zehn vorgeschlagenen Frequenzen an
+  einem bekannten Tiefpass und die Pegelkennlinie innerhalb ±0,3 dB.
+  Der Qt-IQ-Replay prüft Messpunkt, Referenzwechsel, Wiederholung,
+  Löschen und Pegelmessung ohne Sync. JSON und CSV wurden auf
+  Schreibbarkeit und Wiederverwendung geprüft.
+- CMake Release mit Qt, M17 und DMR-Audioreferenz ergibt 28/28 Tests.
+  GNU Make mit `test gui DMR_REFERENCE_AUDIO=1` bestätigt 84 TS2-Bursts
+  und bitidentisches PCM. Die skalare FFT und der Sweep-Test ohne
+  x86-FFT-SIMD wurden ebenfalls geprüft. Protokolle stehen lokal
+  unter `build/m8-verification/`.
+- Wide-IQ ergab +2,045 dB für 500 Hz relativ zu 1 kHz sowie −6,024 dB
+  bei halbierter Eingangsspannung. DMR- und M17-Replay mit geöffneter
+  Transfer-Ansicht liefen in Echtzeit. Der FM-FFT-Worker belegte
+  0,25 % beziehungsweise 0,18 % eines logischen Kerns.
+- Der Benutzer hat die Desktop-Abnahme im Replay mit synthetischen
+  Ein-Ton-FM-IQ-Dateien und dem FM-Stufensweep mit zehn Frequenzen
+  von 20 Hz bis 8 kHz erfolgreich abgeschlossen. Der praktische
+  Live-Sweep bleibt wegen fehlender Testumgebung blockiert.
+  Die macOS-Prüfung steht aus.

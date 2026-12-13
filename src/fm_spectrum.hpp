@@ -27,6 +27,9 @@ struct FmSpectrumReading {
     int averages = 0;
     int highest_harmonic = 0;
     double dc_hz = 0;
+    double ac_rms_hz = 0;
+    double peak_positive_hz = 0;
+    double peak_negative_hz = 0;
     double bin_hz = 0;
     double coherent_gain = 0;
     double enbw_hz = 0;
@@ -77,6 +80,7 @@ private:
     double norm = 0;
     double noise_floor = 0;
     double batch_frequency = 0;
+    double mean_ac_power = 0;
     int count = 0;
     uint64_t segment = 0;
     uint64_t previous_index = 0;

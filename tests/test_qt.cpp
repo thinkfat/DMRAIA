@@ -262,6 +262,177 @@ static bool fm_spectrum_replay(QApplication& app, const QString& file)
     return !plot->isVisible();
 }
 
+static bool fm_sweep_file_roundtrip(const QString& directory)
+{
+    dmr::FmSweep sweep;
+    dmr::FmSweepInput input{dmr::FmSweepMode::frequency, dmr::FmInputLevel::measured,
+                            .1, 1000, 500};
+    dmr::FmSweepSource source;
+    source.source = "one,pole\".cf32";
+    source.format = "cf32";
+    source.protocol = "dmr";
+    source.input_rate = 256000;
+    source.fm.path = dmr::FmPath::wide;
+    source.bandwidth = {42000, 19000, 18000};
+    source.fft.bins = 16384;
+    source.first_iq_pair = 9876543210;
+    source.fm_sample_at_first_iq_pair = 123456;
+    source.rf_hz = 438500000;
+    dmr::FmSpectrumReading reading;
+    reading.first_sample = 24000;
+    reading.end_sample = 40128;
+    reading.segment = 2;
+    reading.bin_hz = 48000. / 16384;
+    reading.enbw_hz = 1.5 * reading.bin_hz;
+    reading.usable_hz = 16700;
+    reading.bandwidth_known = reading.bandwidth_limited = true;
+    reading.averages = 1;
+    reading.highest_harmonic = 2;
+    reading.fundamental_hz = 1000;
+    reading.harmonics[0].rms_hz = 1000;
+    reading.harmonics[1].dbc = -40;
+    reading.thd_percent = 1;
+    sweep.add(dmr::fm_sweep_point(input, source, reading, "2026-12-13T00:00:00.000Z"));
+    reading.fundamental_hz = 500;
+    reading.harmonics[0].rms_hz = 1260;
+    input.requested_hz = 500;
+    sweep.add(dmr::fm_sweep_point(input, source, reading, "2026-12-13T00:00:01.000Z"));
+    if (!sweep.set_reference(1)) {
+        return false;
+    }
+
+    const auto json_file = directory + "/sweep.json";
+    const auto json = fm_sweep_io::to_json(sweep).toJson();
+    fm_sweep_io::save(json_file, json);
+    const auto imported = fm_sweep_io::load(json_file);
+    if (fm_sweep_io::to_json(imported).toJson() != json ||
+        imported.explicit_reference() != 1 || imported.relative_db(0) != sweep.relative_db(0) ||
+        imported.points()[0].h3_dbc || imported.points()[0].source.first_iq_pair != 9876543210 ||
+        imported.points()[0].source.fm_sample_at_first_iq_pair != 123456) {
+        return false;
+    }
+    const auto csv_file = directory + "/sweep.csv";
+    const auto csv = fm_sweep_io::to_csv(imported);
+    fm_sweep_io::save(csv_file, csv);
+    QFile file(csv_file);
+    if (!file.open(QIODevice::ReadOnly) || file.readAll() != csv ||
+        !csv.contains("relative_db,hz_per_v") || !csv.contains("\"one,pole\"\".cf32\"") ||
+        !csv.contains("0.1,1000,1000,1000,-2.")) {
+        return false;
+    }
+    try {
+        fm_sweep_io::from_json("{\"schema_version\":99}");
+        return false;
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+}
+
+static bool fm_sweep_replay(QApplication& app, const QString& file)
+{
+    Window window(file);
+    window.show();
+    auto* tabs = window.findChild<QTabWidget*>("analysisTabs");
+    auto* table = window.findChild<QTableWidget*>("fmSweepPoints");
+    auto* status = window.findChild<QLabel*>("fmSweepStatus");
+    auto* target = window.findChild<QDoubleSpinBox*>("fmSweepTarget");
+    auto* volts = window.findChild<QDoubleSpinBox*>("fmSweepVoltage");
+    auto* settle = window.findChild<QSpinBox*>("fmSweepSettle");
+    auto* mode = window.findChild<QComboBox*>("fmSweepMode");
+    auto* voltage = window.findChild<QComboBox*>("fmSweepVoltageStatus");
+    auto* add = window.findChild<QPushButton*>("fmSweepAdd");
+    auto* repeat = window.findChild<QPushButton*>("fmSweepRepeat");
+    auto* remove = window.findChild<QPushButton*>("fmSweepDelete");
+    auto* reference = window.findChild<QPushButton*>("fmSweepReference");
+    auto* fm_input = window.findChild<QAction*>("showFmDetails");
+    if (!tabs || !table || !status || !target || !volts || !settle || !mode ||
+        !voltage || !add || !repeat || !remove || !reference || !fm_input) {
+        return false;
+    }
+    QElapsedTimer run_time;
+    run_time.start();
+    tabs->setCurrentIndex(2);
+    fm_input->trigger();
+    auto* dialog = window.findChild<QDialog*>("fmDetails");
+    auto* path = dialog ? dialog->findChild<QComboBox*>("fmPath") : nullptr;
+    if (!path) {
+        return false;
+    }
+    path->setCurrentIndex(1);
+    dialog->close();
+    settle->setValue(0);
+    voltage->setCurrentIndex(2);
+    volts->setValue(0.1);
+
+    const auto wait_for = [&](const auto& ready) {
+        QElapsedTimer timer;
+        timer.start();
+        do {
+            app.processEvents();
+            if (ready()) {
+                return true;
+            }
+            QThread::msleep(5);
+        } while (timer.elapsed() < 4500);
+        qWarning() << status->text() << table->rowCount();
+        return false;
+    };
+    const auto measured = [&](int row, int column) {
+        const auto* item = table->item(row, column);
+        bool ok = false;
+        const auto value = item ? QLocale().toDouble(item->text(), &ok) : 0;
+        return ok ? value : NAN;
+    };
+    const auto near_value = [&](int row, int column, double expected, double tolerance) {
+        const auto value = measured(row, column);
+        return std::isfinite(value) && std::abs(value - expected) <= tolerance;
+    };
+    if (!add->isEnabled()) {
+        return false;
+    }
+    add->click();
+    if (!wait_for([&] { return table->rowCount() == 1; }) ||
+        !near_value(0, 0, 1000, .3) || !near_value(0, 3, 0, .01)) {
+        return false;
+    }
+    target->setValue(500);
+    if (!wait_for([&] { return run_time.elapsed() > 2650; })) {
+        return false;
+    }
+    add->click();
+    if (!wait_for([&] { return table->rowCount() == 2; }) ||
+        !near_value(1, 3, 2.041, .3) ||
+        !std::isfinite(measured(1, 6))) {
+        return false;
+    }
+    table->selectRow(1);
+    reference->click();
+    if (!near_value(0, 3, -2.041, .3) || !near_value(1, 3, 0, .01)) {
+        return false;
+    }
+    const auto old_time = table->item(1, 14)->text();
+    repeat->click();
+    if (!wait_for([&] { return table->item(1, 14)->text() != old_time; }) ||
+        table->rowCount() != 2 || !near_value(1, 3, 0, .01)) {
+        return false;
+    }
+    table->selectRow(0);
+    remove->click();
+    if (table->rowCount() != 1 || !near_value(0, 0, 500, .3)) {
+        return false;
+    }
+
+    mode->setCurrentIndex(1);
+    voltage->setCurrentIndex(1);
+    if (table->rowCount() || !add->isEnabled()) {
+        return false;
+    }
+    add->click();
+    return wait_for([&] { return table->rowCount() == 1; }) &&
+           table->item(0, 1)->text().contains("nominal") &&
+           table->item(0, 6)->text() == QStringLiteral("—");
+}
+
 static bool cohort_raster()
 {
     Plots plots(dmr::PlotScale{});
@@ -576,6 +747,10 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm-sweep") {
+        return fm_sweep_file_roundtrip(config.path()) &&
+               fm_sweep_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
+    }
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm-spectrum") {
         return fm_spectrum_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
     }

@@ -269,6 +269,10 @@ void FmSpectrumAnalyzer::analyze(uint64_t end_sample)
     result.fundamental_hz = frequency > 0 ? std::optional<double>(frequency) : std::nullopt;
     result.thd_percent.reset();
     const auto weight = 1.0 / ++result.averages;
+    mean_ac_power += (ac_power - mean_ac_power) * weight;
+    result.ac_rms_hz = std::sqrt(mean_ac_power);
+    result.peak_positive_hz += (*bounds.second - result.dc_hz - result.peak_positive_hz) * weight;
+    result.peak_negative_hz += (*bounds.first - result.dc_hz - result.peak_negative_hz) * weight;
     for (std::size_t k = 0; k < bin_power.size(); ++k) {
         auto& average = result.bin_rms_squared_hz2[k];
         average += (bin_power[k] - average) * weight;

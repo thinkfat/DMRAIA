@@ -41,6 +41,9 @@ public:
              << ",\"averages\":" << reading->averages
              << ",\"dc_removed\":" << boolean(config.remove_dc)
              << ",\"dc_hz\":" << reading->dc_hz
+             << ",\"ac_rms_hz\":" << reading->ac_rms_hz
+             << ",\"peak_positive_hz\":" << reading->peak_positive_hz
+             << ",\"peak_negative_hz\":" << reading->peak_negative_hz
              << ",\"coherent_gain\":" << reading->coherent_gain
              << ",\"enbw_hz\":" << reading->enbw_hz
              << ",\"bin_hz\":" << reading->bin_hz

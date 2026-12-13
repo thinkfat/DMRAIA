@@ -4,6 +4,7 @@
 #include "fm_measurement.hpp"
 #include "fm_scope.hpp"
 #include "fm_spectrum.hpp"
+#include "fm_sweep.hpp"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
 #include "m17_receiver.hpp"
@@ -59,6 +60,7 @@ struct InputProfile {
     uint64_t replay_start_pair = 0;
     int bandwidth = 12000;
     std::optional<int> recorded_fm_bandwidth;
+    std::optional<uint32_t> recorded_channel_hz;
     RtlSettings rtl;
     RtlGainLevels recorded_gain;
     PowerOffsets power_offsets;
@@ -74,6 +76,10 @@ struct MeasurementReadings {
 struct SpectrumReadings {
     double channel_dbfs;
     std::optional<BandMetrics> bands;
+};
+struct FmSweepSnapshot {
+    std::shared_ptr<const FmSpectrumReading> reading;
+    std::shared_ptr<const FmSweepSource> source;
 };
 struct DisplayFrame {
     uint64_t samples = 0;
@@ -149,6 +155,7 @@ public:
     void request_scope(std::optional<FmScopeConfig> config);
     void request_fm_spectrum(std::optional<FmSpectrumConfig> config);
     std::shared_ptr<const FmSpectrumReading> fm_spectrum_snapshot();
+    FmSweepSnapshot fm_sweep_snapshot();
     static constexpr uint64_t cohort_enabled = 1u << 11;
     std::atomic<uint64_t> cohort_request{0};
     void request_cohort(CohortSelection selected, bool enabled)
@@ -209,6 +216,7 @@ private:
     uint64_t fm_spectrum_display_request = 0;
     uint64_t fm_spectrum_display_input = 0;
     std::shared_ptr<const FmSpectrumReading> fm_spectrum_display;
+    std::shared_ptr<const FmSweepSource> fm_spectrum_source;
     std::deque<int16_t> audio;
     int queued_slot = 2;
     std::shared_ptr<const DisplayFrame> frame;

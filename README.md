@@ -118,6 +118,11 @@ harmonic markers and THD. Replay can export the same measurements with
 [Baseband spectrum and THD](docs/modulation-analysis-m7.md) ·
 [FM path and bandwidth](docs/modulation-analysis-m5.md)
 
+Open **Transfer Analysis** to capture a manual modulation frequency
+response or input-level sweep. Set the external tone and voltage, capture
+settled points, and save the complete sweep as JSON or CSV.
+[Manual sweep and test signals](docs/modulation-analysis-m8.md)
+
 ### Generate synthetic M17 test IQ
 
 The standalone fixture generator takes a speech WAV and produces a synthetic

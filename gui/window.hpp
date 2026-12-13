@@ -4,6 +4,7 @@
 #include "fm_details.hpp"
 #include "fm_scope_panel.hpp"
 #include "fm_spectrum_panel.hpp"
+#include "fm_sweep_panel.hpp"
 #include "config_dialog.hpp"
 #include "level_details.hpp"
 #include "messages.hpp"
@@ -81,6 +82,7 @@ class Window : public QWidget {
     std::unique_ptr<FmDetails> fm_details;
     FmScopePanel* fm_scope = nullptr;
     FmSpectrumPanel* fm_spectrum = nullptr;
+    FmSweepPanel* fm_sweep = nullptr;
     QTabWidget* fm_tabs = nullptr;
     QTabWidget* analysis_tabs = nullptr;
     QComboBox* source = new QComboBox;
@@ -588,6 +590,11 @@ class Window : public QWidget {
             return;
         }
         if (!p.live) {
+            bool has_channel = false;
+            const auto channel_hz = meta.value("channel_hz").toUInt(&has_channel);
+            if (has_channel && channel_hz) {
+                p.recorded_channel_hz = channel_hz;
+            }
             p.recorded_gain = {
                 display_config::gain(meta.value("rf_gain_db"), 10),
                 display_config::gain(meta.value("if_gain_db"))};
@@ -1205,7 +1212,8 @@ class Window : public QWidget {
         if (cohort_details) {
             cohort_details->update_reading(f.get(), cohort);
         }
-        if (fm_details && (fm_details->isVisible() || analysis_tabs->currentWidget() == fm_tabs)) {
+        const auto* view = analysis_tabs->currentWidget();
+        if (fm_details && (fm_details->isVisible() || view == fm_tabs || view == fm_sweep)) {
             fm_details->set_wide_available(!channel_file());
             if (fm_details->isVisible()) {
                 fm_details->update_reading(f.get(), session.fm_request.load());
@@ -1213,6 +1221,7 @@ class Window : public QWidget {
         }
         fm_scope->update_reading(f.get());
         fm_spectrum->update_reading();
+        fm_sweep->update_reading();
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
         state->setText(session_message(session.state()));
@@ -1397,23 +1406,38 @@ public:
         fm_tabs->setObjectName("fmAnalysisTabs");
         fm_scope = new FmScopePanel(session, settings, [this] { show_fm_input(); });
         fm_spectrum = new FmSpectrumPanel(session, settings, [this] { show_fm_input(); });
+        fm_sweep = new FmSweepPanel(session, settings, [this] { show_fm_input(); });
         fm_tabs->addTab(fm_scope, tr("Oscilloscope"));
         fm_tabs->addTab(fm_spectrum, tr("Baseband spectrum"));
         views->addTab(plots, tr("DMR Analysis"));
         views->addTab(fm_tabs, tr("FM Analysis"));
+        views->addTab(fm_sweep, tr("Transfer Analysis"));
         const auto select_fm_view = [this] {
             const bool active = analysis_tabs->currentWidget() == fm_tabs;
-            if (active) {
+            const bool transfer = analysis_tabs->currentWidget() == fm_sweep;
+            const bool spectrum = active && fm_tabs->currentWidget() == fm_spectrum;
+            if (active || transfer) {
                 ensure_fm_details();
             }
             if (fm_details) {
-                fm_details->set_scope_active(active);
+                fm_details->set_scope_active(active || transfer);
             }
             const bool scope = active && fm_tabs->currentWidget() == fm_scope;
             if (fm_scope->is_active() != scope) {
                 fm_scope->set_active(scope);
             }
-            fm_spectrum->set_active(active && fm_tabs->currentWidget() == fm_spectrum);
+            if (!spectrum) {
+                fm_spectrum->set_active(false);
+            }
+            if (!transfer) {
+                fm_sweep->set_active(false);
+            }
+            if (spectrum) {
+                fm_spectrum->set_active(true);
+            }
+            if (transfer) {
+                fm_sweep->set_active(true);
+            }
             display();
         };
         connect(views, &QTabWidget::currentChanged, this, select_fm_view);
