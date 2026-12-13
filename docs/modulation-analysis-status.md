@@ -13,13 +13,13 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M1 · Symbolstatistik und linearer Fit | PASS | Implementierung, automatisierte Abnahme und Linux-Replay-Performance für DMR und M17 abgeschlossen. |
 | M1 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat die GUI-Sichtprüfung erfolgreich durchgeführt. Die Qt-Offscreen-Prüfung war ebenfalls erfolgreich. |
 | M1 · Prüfung mit physischem RTL-SDR | PASS | Der Benutzer hat die Prüfung erfolgreich durchgeführt. |
-| M1/M2 · macOS-Prüfung | TODO | Vom Benutzer verschoben. |
+| M1–M3 · macOS-Prüfung | TODO | Vom Benutzer verschoben. |
 | M2 · Symbolhistorienabhängige Statistik | PASS | DMR- und M17-Beobachtung, Matrix-/Tensor-Export, Regressionen und Linux-Replay-Performance geprüft. |
 | M2 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat die GUI-Sichtprüfung erfolgreich durchgeführt. |
 | M2 · Physischer DMR-Empfang | PASS | Zwei 60-s-Mitschnitte ohne gemeldete IQ-Verluste. Reale DMR-Statistik mit TS1 und TS2 bei 438,3125 MHz verifiziert. |
 | M2 · Physischer M17-Empfang | BLOCKED | Keine reale M17-Signalquelle verfügbar. |
-| M3 · Konditionierte Histogramme und Eye-Diagramme | TODO | Abhängig von M2 und ausdrücklicher Freigabe. |
-| M4 · DB0FDA-Replay und Diagnose | TODO | Aufnahme identifiziert. M3 und die Zuordnung des Screenshot-Intervalls stehen aus. |
+| M3 · Konditionierte Histogramme und Eye-Diagramme | PASS | Automatisierte Prüfungen und GUI-Abnahme im Live- und Replay-Betrieb bestanden. |
+| M4 · DB0FDA-Replay und Diagnose | TODO | Aufnahme identifiziert. Die Zuordnung des Screenshot-Intervalls und die Freigabe für M4 stehen aus. |
 | M5 · Protokollunabhängiger FM-Messpfad | TODO | Nach M4 oder dessen dokumentierter Blockierung. |
 | M6 · FM-Oszilloskop und Rechteckabgleich | TODO | Abhängig von M5. |
 | M7 · FM-Basisbandspektrum und Klirrfaktor | TODO | Abhängig von M5, GUI nach M6. |
@@ -126,6 +126,34 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 - Die Qt-Offscreen-Regression war erfolgreich. Der Benutzer hat auch die
   GUI-Sichtprüfung erfolgreich abgeschlossen. macOS ist verschoben. Die
   kohortenbasierte Darstellung gehört zu M3.
+
+## M3-Übergabe
+
+- Ausgangspunkt ist `196f8b0` (`M2_handoff`) auf `dev_v2`. Soll sind
+  eine wählbare Übergangsmatrix, eine Kohortenauswahl für Histogramm und
+  Auge sowie die markierte Entscheidungszeit im Auge. Der Benutzer hat
+  die GUI-Abnahme im Live- und Replay-Betrieb erfolgreich abgeschlossen.
+- Ist sind `src/cohort.*`, wiederverwendete M2-Zeit- und Slotregeln,
+  der Qt-Dialog in `gui/cohort_details.hpp`, die angeschlossenen DSP- und
+  Plotpfade, der Datei-Replay-Sprung und der deutsche Qt-Katalog.
+  Bedienung, Messbezug und Schritte zur Sichtprüfung stehen in der
+  [M3-Dokumentation](modulation-analysis-m3.md).
+- `cmake --build build/m0-audit/cmake --parallel 4` und `ctest --test-dir
+  build/m0-audit/cmake --output-on-failure --parallel 4` mit Qt, M17 und
+  DMR-Audioreferenz ergeben 18/18 Tests. Der GNU-Make-Build mit Qt und
+  DMR-Regression verwendet `make -j3 test gui DMR_REFERENCE_DIR=<repo>/tests/reference
+  DMR_REFERENCE_AUDIO=1` und war erfolgreich. DMR liefert 84 TS2-Bursts
+  und bitidentisches PCM. Die Rohprotokolle liegen unter `build/m3-verification/`.
+- Die Kohortenprüfung gleicht alle Filterkombinationen mit M2 ab. Der
+  Qt-Test prüft DMR und M17 mit IQ-Dateien, die DMR-Slottrennung, den
+  Wechsel der Darstellung und des RX-Filters, Reset, Stop/Start und
+  Sprung in einen stillen Dateiausschnitt.
+- Die Linux-Offscreen-Replays liefen mit offenem Matrixdialog und aktiver
+  Kohorte für beide Protokolle in Echtzeit. Der deaktivierte Vergleich
+  mit M0 blieb innerhalb eines CPU-Prozentpunkts. Ein Ausschnitt der
+  physischen M2-CU8-Aufnahme wurde über die M3-GUI erfolgreich wiedergegeben.
+  Für M3 liegen keine separaten Live-Overrun-Messwerte vor. Die
+  macOS-Prüfung bleibt verschoben.
 
 ## DB0FDA-Aufnahme für M4
 

@@ -98,19 +98,11 @@ struct PlotJob {
     bool center;
     int deviation_hz;
     std::vector<Spectrum::Row> waterfall;
+    std::vector<CohortTrace> cohort_traces;
 };
 
-void prepare(PlotJob& job)
+void color_eye(const std::vector<unsigned>& density, std::vector<uint32_t>& pixels)
 {
-    auto& f = *job.frame;
-    f.water_rows = job.waterfall.size();
-    f.water_levels.reserve(f.water_rows * Spectrum::width);
-    for (const auto& row : job.waterfall) {
-        f.water_levels.insert(f.water_levels.end(), row.begin(), row.end());
-    }
-    f.plot_center_hz = job.center ? f.modulation.display_center : 0.;
-    f.histogram = job.modulation.histogram(job.center, job.deviation_hz);
-    auto density = job.modulation.eye_density(job.center, job.deviation_hz);
     unsigned peak = *std::max_element(density.begin(), density.end());
     std::vector<uint32_t> colors(peak + 1, 0xff0c1320u);
     double scale = std::log1p(std::max(1u, peak));
@@ -122,11 +114,39 @@ void prepare(PlotJob& job)
                     (uint32_t(62 + 150 * b + 30 * w) << 8) |
                     uint32_t(108 + 128 * b - 60 * w);
     }
-    f.eye_pixels.resize(density.size());
+    pixels.resize(density.size());
     std::transform(
-        density.begin(), density.end(), f.eye_pixels.begin(), [&](unsigned n) {
+        density.begin(), density.end(), pixels.begin(), [&](unsigned n) {
             return colors[n];
         });
+}
+
+void prepare(PlotJob& job)
+{
+    auto& f = *job.frame;
+    f.water_rows = job.waterfall.size();
+    f.water_levels.reserve(f.water_rows * Spectrum::width);
+    for (const auto& row : job.waterfall) {
+        f.water_levels.insert(f.water_levels.end(), row.begin(), row.end());
+    }
+    f.plot_center_hz = job.center ? f.modulation.display_center : 0.;
+    f.histogram = job.modulation.histogram(job.center, job.deviation_hz);
+    color_eye(job.modulation.eye_density(job.center, job.deviation_hz), f.eye_pixels);
+    if (!job.cohort_traces.empty()) {
+        color_eye(cohort_eye_density(job.cohort_traces, f.plot_center_hz,
+                                     job.deviation_hz), f.cohort_eye_pixels);
+    }
+}
+
+void publish_cohort(PlotJob& job, uint64_t request, const CohortAnalysis* cohort)
+{
+    auto& frame = *job.frame;
+    frame.cohort_request = request;
+    if (cohort) {
+        const auto center = job.center ? frame.modulation.display_center : 0.;
+        frame.cohort = cohort->reading(center, job.deviation_hz);
+        job.cohort_traces = cohort->eye();
+    }
 }
 
 // Single-slot mailbox. Drain the final snapshot before announcing EOF or restarting.
@@ -399,6 +419,13 @@ void Session::run(const InputProfile& p)
         if (!file) {
             throw std::runtime_error("Could not open IQ file");
         }
+        if (p.replay_start_pair) {
+            const auto stride = p.cu8 ? 2 : 8;
+            file.seekg(std::streamoff(p.replay_start_pair * stride));
+            if (!file) {
+                throw std::runtime_error("Could not seek IQ file");
+            }
+        }
     }
     while (receive(current, rtl.get(), file) && !stopping) {
         current.rtl.channel = frequency.load();
@@ -455,11 +482,17 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         int threshold;
         bool reset_timing;
         bool reset_level_window;
+        bool final;
+        uint64_t cohort_request;
     };
     struct VoiceInput {
         std::vector<float> hz;
         std::unique_ptr<PlotJob> display;
         bool reset_timing;
+        std::vector<SymbolObservation> observations;
+        uint64_t cohort_request;
+        bool reset_cohort;
+        bool final;
     };
     auto start = std::chrono::steady_clock::now();
     PlotWorker plots([this](std::shared_ptr<DisplayFrame> f) {
@@ -472,7 +505,22 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     int previous_slot = -1;
     std::optional<double> displayed_voice_ber;
     uint64_t voice_ber_updated = 0;
+    uint64_t voice_samples = 0;
+    uint64_t voice_cohort_request = 0;
+    std::optional<DmrHistory> cohort_slots;
+    std::optional<CohortAnalysis> voice_cohort;
     DspStage<VoiceInput> decoder("dmr-voice", [&](VoiceInput in) {
+        if (in.cohort_request != voice_cohort_request || in.reset_cohort) {
+            voice_cohort_request = in.cohort_request;
+            if (voice_cohort_request & cohort_enabled) {
+                voice_cohort.emplace(p.protocol, CohortSelection::decode(in.cohort_request),
+                                     p.scale.eye_traces, voice_samples);
+                cohort_slots.emplace();
+            } else {
+                voice_cohort.reset();
+                cohort_slots.reset();
+            }
+        }
         if (in.reset_timing) {
             dmr_voice_resync(voice.get());
             slots = SlotState{};
@@ -495,6 +543,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             for (int i = 0; i < events; ++i) {
                 slots.observe(batch[i]);
             }
+            if (voice_cohort) {
+                voice_cohort->samples(in.hz.data(), in.hz.size());
+                cohort_slots->consume(in.observations, batch, events,
+                                      voice_samples + in.hz.size(),
+                    [&](const SymbolObservation& symbol) { voice_cohort->observe(symbol); });
+            }
             std::lock_guard<std::mutex> lock(mx);
             if (n && slot == selection) {
                 const int channels = audio_channels(slot);
@@ -509,7 +563,14 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 }
             }
         }
+        voice_samples += in.hz.size();
+        if (voice_cohort && in.final) {
+            cohort_slots->finish(
+                [&](const SymbolObservation& symbol) { voice_cohort->observe(symbol); });
+        }
         if (in.display) {
+            publish_cohort(*in.display, in.cohort_request,
+                           voice_cohort ? &*voice_cohort : nullptr);
             auto& frame = *in.display->frame;
             if (!displayed_voice_ber ||
                 frame.samples - voice_ber_updated >= measurement_interval) {
@@ -556,9 +617,30 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     uint64_t panel_updated = 0;
     MeasurementReadings averages;
     MeasurementReadings displayed;
+    uint64_t symbol_samples = 0;
+    uint64_t timing_base = 0;
+    uint64_t m17_cohort_request = 0;
+    std::optional<CohortAnalysis> m17_cohort;
+    std::vector<SymbolObservation> m17_observations;
     // Each accepted fit adds one hop of 64 symbols at ten samples per symbol.
     const double fit_weight = measurement_weight(64 * 10);
     DspStage<SymbolInput> symbols("dmr-timing", [&](SymbolInput in) {
+        const auto cohort = in.cohort_request;
+        const bool cohort_active = cohort & cohort_enabled;
+        const bool track = tracking;
+        const bool reset_cohort = in.reset_timing || in.reset_level_window ||
+            (previous_threshold && in.threshold != previous_threshold) ||
+            (!m17 && track != previous_track);
+        if (m17 && (cohort != m17_cohort_request || reset_cohort)) {
+            m17_cohort_request = cohort;
+            if (cohort_active) {
+                m17_cohort.emplace(p.protocol, CohortSelection::decode(cohort),
+                                   p.scale.eye_traces, symbol_samples);
+            } else {
+                m17_cohort.reset();
+            }
+        }
+        std::vector<SymbolObservation> dmr_observations;
         const auto request = level_request.load();
         if (request != level_request_seen) {
             level_analysis.configure(request & 0xffff);
@@ -568,6 +650,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             level_analysis.reset();
         }
         if (in.reset_timing) {
+            timing_base = symbol_samples;
             if (m17) {
                 m17.emplace();
                 clear_audio();
@@ -596,7 +679,6 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             }
             previous_threshold = in.threshold;
         }
-        bool track = tracking;
         if (!m17 && track != previous_track) {
             timing.set_tracking(track, out);
             previous_track = track;
@@ -605,7 +687,15 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             if (m17) {
                 m17->process(in.hz.data(), in.power.data(), in.hz.size(),
                              m17_events, &m17_samples, in.threshold,
-                             has_audio ? &m17_voice : nullptr);
+                             has_audio ? &m17_voice : nullptr,
+                             m17_cohort ? &m17_observations : nullptr);
+                if (m17_cohort) {
+                    m17_cohort->samples(in.hz.data(), in.hz.size());
+                    for (auto& symbol : m17_observations) {
+                        symbol.sample_index += timing_base;
+                        m17_cohort->observe(symbol);
+                    }
+                }
                 for (const auto& voice_frame : m17_voice) {
                     const auto decoded = m17_audio->decode(voice_frame);
                     std::lock_guard<std::mutex> lock(mx);
@@ -616,7 +706,11 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                     }
                 }
             } else {
-                timing.process(in.hz.data(), in.power.data(), in.hz.size(), out);
+                timing.process(in.hz.data(), in.power.data(), in.hz.size(), out,
+                               cohort_active ? &dmr_observations : nullptr);
+                for (auto& symbol : dmr_observations) {
+                    symbol.sample_index += timing_base;
+                }
             }
             if (request & 0xffff) {
                 level_analysis.consume(
@@ -656,6 +750,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 modulation.eye(e);
             }
         }
+        symbol_samples += in.hz.size();
         if (in.display) {
             auto& f = *in.display->frame;
             f.level_window = level_analysis.reading();
@@ -746,11 +841,12 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         if (m17) {
             if (in.display) {
+                publish_cohort(*in.display, cohort, m17_cohort ? &*m17_cohort : nullptr);
                 plots.submit(std::move(in.display));
             }
         } else {
-            decoder.push(
-                {std::move(in.hz), std::move(in.display), in.reset_timing});
+            decoder.push({std::move(in.hz), std::move(in.display), in.reset_timing,
+                          std::move(dmr_observations), cohort, reset_cohort, in.final});
         }
     });
 
@@ -793,6 +889,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         const auto previous_readings = spec.active / 2;
         spec.process(raw ? w48.data() : c48.data(), c48.data(), c48.size());
+        const auto cohort = cohort_request.load();
         const auto next_filter = receive_filter.load();
         const bool timing_changed = count && next_filter != filter;
         if (timing_changed) {
@@ -845,7 +942,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                       std::move(job),
                       in.threshold,
                       timing_changed,
-                      in.reset_level_window});
+                      in.reset_level_window,
+                      in.final,
+                      cohort});
     });
     std::vector<float> iq(8192);
     std::array<unsigned char, 8192> bytes{};

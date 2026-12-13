@@ -1,4 +1,5 @@
 #pragma once
+#include "cohort.hpp"
 #include "decoder.h"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
@@ -52,6 +53,7 @@ struct InputProfile {
     ReceiveFilter receive_filter = ReceiveFilter::rrc;
     std::string file;
     int rate = 64000;
+    uint64_t replay_start_pair = 0;
     int bandwidth = 12000;
     RtlSettings rtl;
     RtlGainLevels recorded_gain;
@@ -83,6 +85,9 @@ struct DisplayFrame {
     MeasurementReadings measurements;
     std::optional<LevelWindow> level_window;
     uint64_t level_request = 0;
+    uint64_t cohort_request = 0;
+    std::optional<CohortReading> cohort;
+    std::vector<uint32_t> cohort_eye_pixels;
     ModulationReading modulation;
     double plot_center_hz = 0;
     std::array<SlotRow, 2> lanes{};
@@ -129,6 +134,14 @@ public:
     std::atomic<bool> audio_available{false};
     // The GUI is the only writer. One atomic publishes the window and epoch.
     std::atomic<uint64_t> level_request{0};
+    static constexpr uint64_t cohort_enabled = 1u << 11;
+    std::atomic<uint64_t> cohort_request{0};
+    void request_cohort(CohortSelection selected, bool enabled)
+    {
+        const auto epoch = (cohort_request.load() >> 12) + 1;
+        cohort_request = (epoch << 12) | selected.encode() |
+                         (enabled ? cohort_enabled : 0);
+    }
     void request_level_analysis(unsigned window)
     {
         level_request = ((level_request.load() >> 16) + 1) << 16 | window;

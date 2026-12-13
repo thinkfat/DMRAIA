@@ -9,6 +9,164 @@
 
 #include <cstdio>
 
+static bool cohort_raster()
+{
+    Plots plots(dmr::PlotScale{});
+    plots.resize(646, 486);
+    auto frame = std::make_shared<dmr::DisplayFrame>();
+    frame->eye_pixels.assign(480 * 300, 0xffaa2299u);
+    frame->cohort_eye_pixels.assign(480 * 300, 0xff22bb88u);
+    frame->histogram[120] = 35;
+    frame->cohort.emplace();
+    frame->cohort->histogram[40] = 35;
+    const uint64_t request = dmr::Session::cohort_enabled | 1;
+    frame->cohort_request = request;
+    auto visible = [&](const QColor& color, bool eye_panel = true) {
+        const auto image = plots.grab().toImage();
+        const int half = image.width() / 2;
+        for (int y = image.height() / 2; y < image.height(); ++y) {
+            for (int x = eye_panel ? 0 : half; x < (eye_panel ? half : image.width()); ++x) {
+                if (image.pixelColor(x, y) == color) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    plots.set(frame, request);
+    const QColor histogram("#45d2da");
+    if (!visible(QColor("#22bb88")) || !visible(QColor("#ffb454")) ||
+        !visible(histogram, false)) {
+        return false;
+    }
+    plots.set(frame, request + 1);
+    if (visible(QColor("#22bb88")) || visible(QColor("#aa2299")) ||
+        visible(histogram, false)) {
+        return false;
+    }
+    plots.set(frame, dmr::Session::cohort_enabled);
+    return visible(QColor("#aa2299")) && visible(histogram, false);
+}
+
+static bool cohort_replay(QApplication& app, const QStringList& args)
+{
+    Window window(args[2]);
+    window.show();
+    auto* action = window.findChild<QAction*>("showCohortDetails");
+    auto* seek = window.findChild<QAction*>("seekReplay");
+    auto* bypass = window.findChild<QAction*>("rrcBypass");
+    auto* state = window.findChild<QLabel*>("receptionState");
+    auto* start = window.findChild<QPushButton*>("start");
+    if (!action || !seek || !bypass || !state || !start) {
+        return false;
+    }
+    action->trigger();
+    auto* table = window.findChild<QTableWidget*>("cohortMatrix");
+    auto* scope = window.findChild<QComboBox*>("cohortSlot");
+    auto* current = window.findChild<QComboBox*>("cohortCurrent");
+    auto* metric = window.findChild<QComboBox*>("cohortMetric");
+    auto* counts = window.findChild<QLabel*>("cohortCounts");
+    auto* reset = window.findChild<QPushButton*>("cohortReset");
+    auto* clear = window.findChild<QPushButton*>("cohortAny");
+    if (!table || !scope || !current || !metric || !counts || !reset || !clear) {
+        return false;
+    }
+    auto wait_until = [&](const auto& ready) {
+        QElapsedTimer timer;
+        timer.start();
+        do {
+            app.processEvents();
+            if (ready()) {
+                return true;
+            }
+            QThread::msleep(5);
+        } while (timer.elapsed() < 5000);
+        return false;
+    };
+    const auto eof = [&] { return state->text() == QStringLiteral("End of file"); };
+    const auto transition_count = [&] {
+        qulonglong total = 0;
+        for (int row = 0; row < 4; ++row) {
+            for (int col = 0; col < 4; ++col) {
+                total += table->item(row, col)->data(Qt::UserRole).toULongLong();
+            }
+        }
+        return total;
+    };
+    if (!wait_until(eof) || transition_count() != args[3].toULongLong()) {
+        return false;
+    }
+    metric->setCurrentIndex(1);
+    if (table->item(0, 0)->text().startsWith(QStringLiteral("—"))) {
+        return false;
+    }
+    metric->setCurrentIndex(2);
+    if (table->item(0, 0)->text().startsWith(QStringLiteral("—"))) {
+        return false;
+    }
+    metric->setCurrentIndex(3);
+    if (table->item(0, 0)->text().startsWith(QStringLiteral("—"))) {
+        return false;
+    }
+    const bool dmr = args[4].toULongLong() > 0;
+    if (dmr != scope->isVisible()) {
+        return false;
+    }
+    for (int slot = 1; dmr && slot <= 2; ++slot) {
+        scope->setCurrentIndex(slot);
+        current->setCurrentIndex(4);
+        if (transition_count() || !counts->text().startsWith("Waiting")) {
+            return false;
+        }
+        start->click();
+        if (!wait_until(eof) || transition_count() != args[3 + slot].toULongLong() ||
+            !counts->text().startsWith(QStringLiteral("Matches %1 ·")
+                .arg(QLocale().toString(args[5 + slot].toULongLong())))) {
+            return false;
+        }
+    }
+    reset->click();
+    if (transition_count()) {
+        return false;
+    }
+    clear->click();
+    if (scope->currentIndex() || current->currentIndex()) {
+        return false;
+    }
+    start->click();
+    if (!wait_until([&] { return transition_count() > 0 &&
+                                state->text() == QStringLiteral("Replay"); })) {
+        return false;
+    }
+    bypass->trigger();
+    if (transition_count()) {
+        return false;
+    }
+    start->click();
+    if (transition_count()) {
+        return false;
+    }
+    auto* filter = window.findChild<QAction*>(dmr ? "receiveRrc" : "receiveM17Rrc");
+    if (!filter) {
+        return false;
+    }
+    filter->trigger();
+    start->click();
+    if (!wait_until([&] { return transition_count() > 0 && seek->isEnabled() &&
+                                state->text() == QStringLiteral("Replay"); })) {
+        return false;
+    }
+    QTimer::singleShot(0, &window, [&] {
+        auto* jump = qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+        if (jump) {
+            jump->setDoubleValue(args[8].toDouble());
+            jump->accept();
+        }
+    });
+    seek->trigger();
+    return wait_until(eof) && transition_count() == 0;
+}
+
 static bool plot_margins()
 {
     Plots plots(dmr::PlotScale{});
@@ -172,6 +330,10 @@ int main(int argc, char** argv)
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--levels") {
         return level_replay(app, QString::fromLocal8Bit(argv[2])) ? 0
                                                                  : fail(__LINE__);
+    }
+    if (argc == 9 && QString::fromLocal8Bit(argv[1]) == "--cohort") {
+        return cohort_raster() && cohort_replay(app, app.arguments()) ? 0
+                                                                      : fail(__LINE__);
     }
     if (!plot_margins()) {
         return fail(__LINE__);

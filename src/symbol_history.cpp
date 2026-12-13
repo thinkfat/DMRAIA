@@ -8,8 +8,10 @@ std::size_t index(SymbolLevel level)
 {
     return static_cast<std::size_t>(level);
 }
+}
 
-bool adjacent(const SymbolObservation& left, const SymbolObservation& right)
+bool adjacent_symbols(const SymbolObservation& left,
+                      const SymbolObservation& right)
 {
     if (left.segment != right.segment || left.protocol != right.protocol ||
         left.timeslot != right.timeslot || right.ordinal <= left.ordinal ||
@@ -21,7 +23,6 @@ bool adjacent(const SymbolObservation& left, const SymbolObservation& right)
     const auto samples = double(delta) +
                          right.fractional_sample - left.fractional_sample;
     return samples >= 7 && samples <= 13;
-}
 }
 
 void SymbolHistory::observe(const SymbolObservation& observation)
@@ -35,12 +36,11 @@ void SymbolHistory::observe(const SymbolObservation& observation)
     }
     last_seen = observation;
     ++counts[static_cast<std::size_t>(observation.confidence)];
-    if (observation.confidence == SymbolConfidence::uncertain ||
-        !std::isfinite(observation.deviation_hz)) {
+    if (!trusted_symbol(observation)) {
         previous_count = 0;
         return;
     }
-    if (previous_count && !adjacent(previous[0], observation)) {
+    if (previous_count && !adjacent_symbols(previous[0], observation)) {
         previous_count = 0;
     }
     const auto current = index(observation.level);
@@ -74,7 +74,7 @@ void SymbolHistory::reset()
     *this = SymbolHistory(protocol);
 }
 
-void DmrHistory::observe(SymbolObservation observation, SymbolHistory& history)
+void DmrHistory::observe(SymbolObservation observation, const Sink& sink)
 {
     const auto time = static_cast<int64_t>(observation.sample_index);
     // Trim half a symbol at either side of the outermost decision centers
@@ -100,12 +100,20 @@ void DmrHistory::observe(SymbolObservation observation, SymbolHistory& history)
         previous_clock_segment = observation.segment;
     }
     observation.segment = segment;
-    history.observe(observation);
+    sink(observation);
 }
 
 void DmrHistory::consume(const std::vector<SymbolObservation>& observations,
                          const dmr_slot_event* events, int count,
                          uint64_t samples_seen, SymbolHistory& history)
+{
+    consume(observations, events, count, samples_seen,
+            [&history](const SymbolObservation& symbol) { history.observe(symbol); });
+}
+
+void DmrHistory::consume(const std::vector<SymbolObservation>& observations,
+                         const dmr_slot_event* events, int count,
+                         uint64_t samples_seen, const Sink& sink)
 {
     for (int i = 0; i < count; ++i) {
         bursts.push_back({events[i].sample, uint8_t(events[i].slot)});
@@ -117,14 +125,14 @@ void DmrHistory::consume(const std::vector<SymbolObservation>& observations,
     std::size_t keep = 0;
     for (std::size_t i = 0; i < pending_count; ++i) {
         if (ready(pending[i])) {
-            observe(pending[i], history);
+            observe(pending[i], sink);
         } else {
             pending[keep++] = pending[i];
         }
     }
     for (const auto& observation : observations) {
         if (ready(observation)) {
-            observe(observation, history);
+            observe(observation, sink);
         } else {
             pending[keep++] = observation;
         }
@@ -140,8 +148,13 @@ void DmrHistory::consume(const std::vector<SymbolObservation>& observations,
 
 void DmrHistory::finish(SymbolHistory& history)
 {
+    finish([&history](const SymbolObservation& symbol) { history.observe(symbol); });
+}
+
+void DmrHistory::finish(const Sink& sink)
+{
     for (std::size_t i = 0; i < pending_count; ++i) {
-        observe(pending[i], history);
+        observe(pending[i], sink);
     }
     pending_count = 0;
     bursts.clear();

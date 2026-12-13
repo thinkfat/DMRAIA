@@ -23,6 +23,8 @@ class Plots : public QWidget {
     std::shared_ptr<const dmr::DisplayFrame> frame;
     QImage water;
     QImage eye;
+    uint64_t cohort_request = 0;
+    bool cohort_filtered = false;
     std::unique_ptr<Waterfall3D> waterfall_3d;
     bool waterfall_3d_enabled = false;
     QRect waterfall_area;
@@ -186,19 +188,25 @@ public:
         return true;
     }
 
-    void set(std::shared_ptr<const dmr::DisplayFrame> next)
+    void set(std::shared_ptr<const dmr::DisplayFrame> next, uint64_t request = 0)
     {
-        if (frame == next) {
+        if (frame == next && cohort_request == request) {
             return;
         }
+        cohort_request = request;
+        cohort_filtered = (request & dmr::Session::cohort_enabled) &&
+                          dmr::CohortSelection::decode(request).filtered();
         // Release views before their backing snapshot. All pixels remain immutable.
         eye = {};
         water = {};
         frame = std::move(next);
         if (frame) {
-            if (!frame->eye_pixels.empty()) {
+            const auto* pixels = cohort_filtered
+                ? (frame->cohort_request == request ? &frame->cohort_eye_pixels : nullptr)
+                : &frame->eye_pixels;
+            if (pixels && !pixels->empty()) {
                 eye = QImage(
-                    reinterpret_cast<const uchar*>(frame->eye_pixels.data()),
+                    reinterpret_cast<const uchar*>(pixels->data()),
                     480,
                     300,
                     480 * 4,
@@ -431,13 +439,15 @@ protected:
                    Qt::AlignCenter,
                    readout);
         QStringList time_ticks;
-        for (double ms : {0., .104, .208, .313, .417}) {
+        const auto times = cohort_filtered ? std::array{-.208, -.104, 0., .104, .208}
+                                           : std::array{0., .104, .208, .313, .417};
+        for (double ms : times) {
             time_ticks << locale().toString(ms);
         }
         auto c = axes(p,
                       eye_panel,
-                      tr("4FSK eye diagram · Hz"),
-                      tr("Time (ms)"),
+                      cohort_filtered ? tr("Cohort eye · Hz") : tr("4FSK eye diagram · Hz"),
+                      cohort_filtered ? tr("Time from decision (ms)") : tr("Time (ms)"),
                       time_ticks,
                       {QString::number(scale.deviation_hz),
                        "0",
@@ -456,7 +466,8 @@ protected:
         unsigned peak = scale.histogram_max;
         auto d = axes(p,
                       histogram_panel,
-                      tr("Decision levels · Count"),
+                      cohort_filtered ? tr("Cohort levels · Count")
+                                      : tr("Decision levels · Count"),
                       tr("Frequency deviation (kHz)"),
                       {locale().toString(-scale.deviation_hz / 1000.),
                        "0",
@@ -541,15 +552,26 @@ protected:
         }
         if (!eye.isNull()) {
             p.drawImage(c, eye);
+        }
+        if (cohort_filtered) {
+            p.setPen(QPen(obw_marker, 1, Qt::DashLine));
+            p.drawLine(QPointF(c.center().x(), c.top()),
+                       QPointF(c.center().x(), c.bottom()));
+        } else if (!eye.isNull()) {
             p.setPen(QPen(grid, 1, Qt::DashLine));
             for (double pos : {.25, .75}) {
                 p.drawLine(QPointF(c.x() + pos * c.width(), c.top()),
                            QPointF(c.x() + pos * c.width(), c.bottom()));
             }
         }
-        for (int i = 0; i < 160; ++i) {
+        const auto* levels = &frame->histogram;
+        if (cohort_filtered) {
+            levels = frame->cohort_request == cohort_request && frame->cohort
+                ? &frame->cohort->histogram : nullptr;
+        }
+        for (int i = 0; levels && i < 160; ++i) {
             double height =
-                d.height() * std::min(peak, frame->histogram[i]) / peak;
+                d.height() * std::min(peak, (*levels)[i]) / peak;
             p.fillRect(QRectF(d.left() + i * d.width() / 160,
                               d.bottom() - height,
                               d.width() / 160 + .25,

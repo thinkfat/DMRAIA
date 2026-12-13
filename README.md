@@ -468,6 +468,12 @@ symbol statistics conditioned on the preceding and following decisions.
 DMR also exports separate statistics for identified timeslots.
 [Symbol history definitions and replay examples](docs/modulation-analysis-m2.md)
 
+**View → Symbol transition matrix…** shows transitions between adjacent
+decisions. Use the previous, current and next symbol selectors to filter
+the eye and histogram. The orange line marks the decision sample in the
+filtered eye. **Clear filters** restores the full plots.
+[Cohort controls and verification](docs/modulation-analysis-m3.md)
+
 - **4FSK eye diagram.** Overlays two-symbol traces from the matched-filter
   frequency signal. Time in milliseconds is horizontal and frequency
   deviation in Hz is vertical. The density of the traces shows how runs of

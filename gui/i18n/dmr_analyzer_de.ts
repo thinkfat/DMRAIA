@@ -201,6 +201,18 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
             <source>Frequency deviation (kHz)</source>
             <translation>Frequenzhub (kHz)</translation>
         </message>
+        <message>
+            <source>Cohort eye · Hz</source>
+            <translation>Gefiltertes Auge · Hz</translation>
+        </message>
+        <message>
+            <source>Cohort levels · Count</source>
+            <translation>Gefilterte Pegel · Anzahl</translation>
+        </message>
+        <message>
+            <source>Time from decision (ms)</source>
+            <translation>Zeit ab Entscheidung (ms)</translation>
+        </message>
     </context>
     <context>
         <name>ReceiverConfig</name>
@@ -974,6 +986,101 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>Symbol level statistics…</source>
             <translation>Symbolpegelstatistik…</translation>
+        </message>
+        <message>
+            <source>Jump in IQ replay…</source>
+            <translation>In IQ-Wiedergabe springen…</translation>
+        </message>
+        <message>
+            <source>Jump in IQ replay</source>
+            <translation>In IQ-Wiedergabe springen</translation>
+        </message>
+        <message>
+            <source>Seconds from file start</source>
+            <translation>Sekunden ab Dateianfang</translation>
+        </message>
+        <message>
+            <source>Symbol transition matrix…</source>
+            <translation>Symbol-Übergangsmatrix…</translation>
+        </message>
+    </context>
+    <context>
+        <name>CohortDetails</name>
+        <message>
+            <source>Symbol transition matrix</source>
+            <translation>Symbol-Übergangsmatrix</translation>
+        </message>
+        <message>
+            <source>Any</source>
+            <translation>Beliebig</translation>
+        </message>
+        <message>
+            <source>Previous symbol</source>
+            <translation>Vorgängersymbol</translation>
+        </message>
+        <message>
+            <source>Current symbol</source>
+            <translation>Aktuelles Symbol</translation>
+        </message>
+        <message>
+            <source>Next symbol</source>
+            <translation>Nachfolgersymbol</translation>
+        </message>
+        <message>
+            <source>All timeslots</source>
+            <translation>Alle Zeitschlitze</translation>
+        </message>
+        <message>
+            <source>Count</source>
+            <translation>Anzahl</translation>
+        </message>
+        <message>
+            <source>Mean (Hz)</source>
+            <translation>Mittelwert (Hz)</translation>
+        </message>
+        <message>
+            <source>Residual (Hz)</source>
+            <translation>Residuum (Hz)</translation>
+        </message>
+        <message>
+            <source>Std. dev. (Hz)</source>
+            <translation>Std.-Abw. (Hz)</translation>
+        </message>
+        <message>
+            <source>Matrix value</source>
+            <translation>Matrixwert</translation>
+        </message>
+        <message>
+            <source>Previous ↓   Current →</source>
+            <translation>Vorgänger ↓   Aktuell →</translation>
+        </message>
+        <message>
+            <source>* Fewer than 30 observations</source>
+            <translation>* Weniger als 30 Beobachtungen</translation>
+        </message>
+        <message>
+            <source>Clear filters</source>
+            <translation>Filter zurücksetzen</translation>
+        </message>
+        <message>
+            <source>Timeslot</source>
+            <translation>Zeitschlitz</translation>
+        </message>
+        <message>
+            <source>Count %1</source>
+            <translation>Anzahl %1</translation>
+        </message>
+        <message>
+            <source>Waiting for symbol observations.</source>
+            <translation>Warte auf Symbolbeobachtungen.</translation>
+        </message>
+        <message>
+            <source>Matches %1 · Histogram %2 · Eye traces %3</source>
+            <translation>Treffer %1 · Histogramm %2 · Augenspuren %3</translation>
+        </message>
+        <message>
+            <source>Eye and histogram show all decisions.</source>
+            <translation>Augendiagramm und Histogramm zeigen alle Entscheidungen.</translation>
         </message>
     </context>
 </TS>

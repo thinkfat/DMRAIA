@@ -1,5 +1,6 @@
 #pragma once
 #include "audio.hpp"
+#include "cohort_details.hpp"
 #include "config_dialog.hpp"
 #include "level_details.hpp"
 #include "messages.hpp"
@@ -53,6 +54,7 @@ class Window : public QWidget {
     std::optional<dmr::RtlDevice> pending_receiver;
     QMenu* outputs = nullptr;
     QAction* open_action = nullptr;
+    QAction* seek_action = nullptr;
     QAction* receiver_action = nullptr;
     QAction* run_action = nullptr;
     QAction* capture_action = nullptr;
@@ -71,6 +73,7 @@ class Window : public QWidget {
     const dmr::PlotScale scale = display_config::load(settings);
     Plots* plots = new Plots(scale);
     std::unique_ptr<LevelDetails> level_details;
+    std::unique_ptr<CohortDetails> cohort_details;
     QComboBox* source = new QComboBox;
     QComboBox* slot = new QComboBox;
     QLineEdit* path = new QLineEdit;
@@ -156,6 +159,9 @@ class Window : public QWidget {
             return;
         }
         protocol = selected;
+        if (cohort_details) {
+            cohort_details->set_protocol(protocol);
+        }
         m17_action->setChecked(m17_mode());
         dmr_action->setChecked(!m17_mode());
         const auto legacy = settings.value("gui/rrc_bypass").toBool()
@@ -460,6 +466,7 @@ class Window : public QWidget {
         select_receiver->setEnabled(!running);
         freq->setEnabled(live() && !capture.busy());
         open_action->setEnabled(!running);
+        seek_action->setEnabled(!live() && !path->text().isEmpty());
         receiver_action->setEnabled(!running);
         protocol_menu->setEnabled(!running);
         track_action->setEnabled(!m17_mode());
@@ -542,7 +549,7 @@ class Window : public QWidget {
             source->setCurrentIndex(2);
         }
     }
-    void start()
+    void start(bool seek = false)
     {
         if (!live() && path->text().isEmpty()) {
             file_selected(
@@ -614,6 +621,22 @@ class Window : public QWidget {
         }
         p.bandwidth = bw->value();
         p.rtl.rate = p.rate;
+        if (seek) {
+            const auto bytes = QFileInfo(path->text()).size();
+            const auto pairs = bytes / (p.cu8 ? 2 : 8);
+            if (p.live || !pairs) {
+                return;
+            }
+            bool accepted = false;
+            const auto seconds = QInputDialog::getDouble(
+                this, tr("Jump in IQ replay"), tr("Seconds from file start"),
+                0, 0, double(pairs) / p.rate, 3, &accepted);
+            if (!accepted) {
+                return;
+            }
+            p.replay_start_pair = std::min(uint64_t(pairs - 1),
+                                           uint64_t(seconds * p.rate));
+        }
         audio.close();
         audio_initialized = false;
         session.start(std::move(p));
@@ -625,6 +648,9 @@ class Window : public QWidget {
         if (session.running()) {
             session.stop();
             audio.close();
+            if (cohort_details) {
+                cohort_details->restart();
+            }
             display();
         } else {
             start();
@@ -716,6 +742,10 @@ class Window : public QWidget {
         open_action =
             file->addAction(tr("Open IQ file…"), this, &Window::open_iq_file);
         open_action->setShortcut(QKeySequence::Open);
+        seek_action = file->addAction(tr("Jump in IQ replay…"), this, [this] {
+            start(true);
+        });
+        seek_action->setObjectName("seekReplay");
         file->addSeparator();
         file->addAction(tr("Quit"), this, &QWidget::close)
             ->setShortcut(QKeySequence::Quit);
@@ -787,6 +817,9 @@ class Window : public QWidget {
             connect(action, &QAction::triggered, this, [this, filter] {
                 session.receive_filter = filter;
                 settings.setValue(filter_key(), int(filter));
+                if (cohort_details) {
+                    cohort_details->restart();
+                }
             });
         };
         add_filter(
@@ -819,6 +852,16 @@ class Window : public QWidget {
             level_details->raise();
             level_details->activateWindow();
         })->setObjectName("showLevelDetails");
+        view->addAction(tr("Symbol transition matrix…"), this, [this] {
+            if (!cohort_details) {
+                cohort_details = std::make_unique<CohortDetails>(
+                    session, settings, [this] { display(); }, this);
+                cohort_details->set_protocol(protocol);
+            }
+            cohort_details->show();
+            cohort_details->raise();
+            cohort_details->activateWindow();
+        })->setObjectName("showCohortDetails");
         auto* waterfall_3d = view->addAction(tr("3D Waterfall"));
         waterfall_3d->setCheckable(true);
         connect(waterfall_3d, &QAction::toggled, this,
@@ -1117,9 +1160,13 @@ class Window : public QWidget {
         if (f && bool(f->m17) != m17_mode()) {
             f.reset();
         }
-        plots->set(f);
+        const auto cohort = session.cohort_request.load();
+        plots->set(f, cohort);
         if (level_details) {
             level_details->update_reading(f.get(), protocol);
+        }
+        if (cohort_details) {
+            cohort_details->update_reading(f.get(), cohort);
         }
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
@@ -1267,6 +1314,9 @@ protected:
     {
         session.stop();
         audio.close();
+        if (cohort_details) {
+            cohort_details->close();
+        }
         settings.setValue("gui/window_geometry", saveGeometry());
         settings.sync();
         QWidget::closeEvent(event);
