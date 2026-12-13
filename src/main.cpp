@@ -1,6 +1,7 @@
 #include "analyzer.hpp"
 #include "decoder.h"
 #include "frontend.hpp"
+#include "history_export.hpp"
 #include "iq_capture.hpp"
 #include "level_export.hpp"
 #include "m17_receiver.hpp"
@@ -48,6 +49,7 @@ struct Options {
     fs::path checkpoints;
     fs::path measurements;
     fs::path level_stats;
+    fs::path symbol_history;
     int level_window = dmr::LevelAnalysis::default_window;
     int level_minimum = dmr::LevelAnalysis::default_minimum_count;
     int level_mask = dmr::LevelAnalysis::all_levels;
@@ -163,6 +165,8 @@ Options parse(int argc, char** argv)
             o.measurements = value;
         } else if (opt == "--level-stats") {
             o.level_stats = value;
+        } else if (opt == "--symbol-history") {
+            o.symbol_history = value;
         } else if (opt == "--level-window") {
             o.level_window = integer(value, 256, 4096);
             if (!dmr::LevelAnalysis::valid_window(o.level_window)) {
@@ -229,6 +233,9 @@ Options parse(int argc, char** argv)
         throw std::runtime_error("Expected raw format cf32 or cu8");
     }
     if (o.live) {
+        if (!o.symbol_history.empty()) {
+            throw std::runtime_error("--symbol-history requires IQ file replay");
+        }
         if (!o.level_stats.empty()) {
             throw std::runtime_error("--level-stats requires IQ file replay");
         }
@@ -479,14 +486,26 @@ void replay(const Options& o)
     const auto receive_filter = o.receive_filter.value_or(
         m17 ? dmr::ReceiveFilter::rrc_05 : dmr::ReceiveFilter::rrc);
     const auto protocol = m17 ? dmr::Protocol::m17 : dmr::Protocol::dmr;
+    constexpr const char* filters[] = {"rrc-0.2", "rc-0.5", "bypass", "rrc-0.5"};
+    const auto* filter_name = filters[static_cast<int>(receive_filter)];
+    std::unique_ptr<OutputFile> history_output;
+    std::optional<dmr::SymbolHistory> history;
+    std::optional<dmr::DmrHistory> dmr_history;
+    std::vector<dmr::SymbolObservation> observations;
+    if (!o.symbol_history.empty()) {
+        history_output = std::make_unique<OutputFile>(o.symbol_history);
+        history.emplace(protocol);
+        if (!m17) {
+            dmr_history.emplace();
+        }
+    }
+    auto* observed = history ? &observations : nullptr;
     std::unique_ptr<OutputFile> level_output;
     dmr::LevelAnalysis levels;
     dmr::M17Samples level_samples;
     if (!o.level_stats.empty()) {
         level_output = std::make_unique<OutputFile>(o.level_stats);
         levels.configure(o.level_window);
-        constexpr const char* filters[] = {"rrc-0.2", "rc-0.5",
-                                           "bypass", "rrc-0.5"};
         std::ostringstream info;
         info.imbue(std::locale::classic());
         info << "{\"kind\":\"metadata\",\"schema_version\":1,\"software\":\"dmr_replay\""
@@ -497,7 +516,7 @@ void replay(const Options& o)
              << ",\"source\":" << dmr::json_string(o.input.string())
              << ",\"input_rate\":" << (raw ? o.raw_rate : channel_rate)
              << ",\"input_format\":\"" << (o.raw_format == "cu8" ? "cu8" : "cf32")
-             << "\",\"rx_filter\":\"" << filters[static_cast<int>(receive_filter)]
+             << "\",\"rx_filter\":\"" << filter_name
              << "\",\"symbol_rate\":4800,\"sample_clock_hz\":48000"
              << ",\"gate_dbfs\":-75,\"classification\":\"existing_four_tone_fit\""
              << ",\"timing\":\"" << (m17 ? "frame_sync" : "native_timing_lock") << '"'
@@ -654,7 +673,12 @@ void replay(const Options& o)
         if (m17) {
             m17->process(block.hz.data(), block.power.data(), block.hz.size(),
                          link_setup, level_output ? &level_samples : nullptr, -75,
-                         m17_audio ? &m17_frames : nullptr);
+                         m17_audio ? &m17_frames : nullptr, observed);
+            if (history) {
+                for (const auto& symbol : observations) {
+                    history->observe(symbol);
+                }
+            }
             if (level_output) {
                 levels.consume(level_samples.symbols, level_samples.symbol_breaks,
                                export_levels);
@@ -693,7 +717,7 @@ void replay(const Options& o)
             continue;
         }
         timing.process(
-            block.hz.data(), block.power.data(), block.hz.size(), output);
+            block.hz.data(), block.power.data(), block.hz.size(), output, observed);
         if (level_output) {
             levels.consume(output.symbols, output.symbol_breaks, export_levels);
         }
@@ -751,6 +775,9 @@ void replay(const Options& o)
         }
         int n;
         auto* batch = dmr_voice_events(voice.get(), &n);
+        if (dmr_history) {
+            dmr_history->consume(observations, batch, n, samples, *history);
+        }
         slots += n;
         for (int j = 0; j < n; ++j) {
             const auto& e = batch[j];
@@ -821,6 +848,31 @@ void replay(const Options& o)
     if (level_output) {
         level_output->close();
     }
+    if (history_output) {
+        if (dmr_history) {
+            dmr_history->finish(*history);
+        }
+        std::ostringstream json;
+        json.imbue(std::locale::classic());
+        json << "{\"kind\":\"symbol_history\",\"schema_version\":1"
+             << ",\"software_version\":\"" << dmr::software_version
+             << "\",\"protocol\":\"" << (m17 ? "m17" : "dmr")
+             << "\",\"signal_stage\":\"symbol_sample_hz\",\"source\":"
+             << dmr::json_string(o.input.string())
+             << ",\"input_rate\":" << (raw ? o.raw_rate : channel_rate)
+             << ",\"input_format\":\"" << (cu8 ? "cu8" : "cf32")
+             << "\",\"rx_filter\":\"" << filter_name << '"'
+             << ",\"sample_clock_hz\":48000,\"processed_samples_48k\":" << samples
+             << ",\"gate_dbfs\":-75,\"classification\":\"sync_fit_hard_decision\"";
+        if (raw) {
+            json << ",\"channel_bandwidth_hz\":" << o.channel_bw.value_or(12000)
+                 << ",\"tuner_offset_hz\":" << *o.tuner_offset;
+        }
+        dmr::write_history(json, *history);
+        const auto data = json.str();
+        history_output->write(data.data(), data.size());
+        history_output->close();
+    }
     for (auto& f : dumps) {
         f->close();
     }
@@ -842,6 +894,9 @@ void replay(const Options& o)
     events.complete = true;
     if (level_output) {
         level_output->complete = true;
+    }
+    if (history_output) {
+        history_output->complete = true;
     }
     for (auto& f : dumps) {
         f->complete = true;
@@ -887,6 +942,7 @@ int main(int argc, char** argv)
         std::cout << "Level statistics: --level-stats OUT.jsonl"
                      " [--level-window 256|512|1024|2048|4096]"
                      " [--level-min-count N] [--level-fit-mask MASK]\n";
+        std::cout << "Symbol history (IQ replay): --symbol-history OUT.json\n";
         return 0;
     }
     try {

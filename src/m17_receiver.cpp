@@ -144,6 +144,7 @@ void M17Receiver::accept_sync(const Sync& sync, uint64_t sample)
         return;
     }
     reading.correlation = sync.correlation;
+    observing_payload = false;
     if (!tentative_stream) {
         reading.sync_errors += sync.errors;
         reading.sync_bits += 2 * sync_symbols;
@@ -166,9 +167,11 @@ void M17Receiver::accept_sync(const Sync& sync, uint64_t sample)
 void M17Receiver::process(const float* hz, const float* power, std::size_t count,
                          std::vector<M17LinkSetup>& events,
                          M17Samples* measurements, int threshold_dbfs,
-                         std::vector<M17VoiceFrame>* voice)
+                         std::vector<M17VoiceFrame>* voice,
+                         std::vector<SymbolObservation>* observations)
 {
     const float gate_power = std::pow(10.f, threshold_dbfs / 10.f);
+    prepare_observations(observations, count);
     events.clear();
     if (voice) {
         voice->clear();
@@ -197,6 +200,27 @@ void M17Receiver::process(const float* hz, const float* power, std::size_t count
                 }
             }
             if (phase % samples_per_symbol == 0) {
+                if (observations) {
+                    if (power[i] >= gate_power) {
+                        if (!observing_payload) {
+                            ++observation_segment;
+                        }
+                        observing_payload = true;
+                        SymbolObservation symbol;
+                        symbol.sample_index = sample;
+                        symbol.ordinal = payload_count;
+                        symbol.segment = observation_segment;
+                        symbol.deviation_hz = hz[i];
+                        symbol.protocol = Protocol::m17;
+                        if (!tentative_stream) {
+                            classify_symbol(symbol, frame->offset,
+                                            std::abs(frame->scale));
+                        }
+                        observations->push_back(symbol);
+                    } else {
+                        observing_payload = false;
+                    }
+                }
                 if (measurements) {
                     if (power[i] >= gate_power) {
                         measurements->symbols.push_back(hz[i]);

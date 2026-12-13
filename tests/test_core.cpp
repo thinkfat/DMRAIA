@@ -78,6 +78,7 @@ int main()
     dmr::Analyzer analyzer;
     dmr::Output out;
     constexpr int frames = 240;
+    std::vector<dmr::SymbolObservation> observations;
     std::vector<float> hz(10 * frames, 648);
     std::vector<float> power(hz.size(), .001f);
     constexpr std::uint64_t word = 0xdff57d75df5d;
@@ -87,10 +88,24 @@ int main()
             hz[(44 + i) * 10 + j] = dibit == 1 ? 1944 : -1944;
         }
     }
-    analyzer.process(hz.data(), power.data(), 7, out);
-    require(out.symbols.empty(), "partial frame produced output");
-    analyzer.process(hz.data() + 7, power.data() + 7, hz.size() - 7, out);
+    analyzer.process(hz.data(), power.data(), 7, out, &observations);
+    require(out.symbols.empty() && observations.empty(),
+            "partial frame produced output");
+    analyzer.process(hz.data() + 7, power.data() + 7, hz.size() - 7, out,
+                     &observations);
     require(!out.symbols.empty() && !out.eyes.empty(), "missing output");
+    require(observations.size() == out.symbols.size(), "missed observation");
+    for (std::size_t i = 0; i < observations.size(); ++i) {
+        const auto& obs = observations[i];
+        const auto index = obs.sample_index;
+        require(obs.protocol == dmr::Protocol::dmr && obs.timeslot == 0 &&
+                obs.segment > 0 && obs.ordinal == index / 10 &&
+                index + 1 < hz.size(), "invalid observation coordinates");
+        const auto part = obs.fractional_sample;
+        const float interpolated = (1 - part) * hz[index] + part * hz[index + 1];
+        require(interpolated == obs.deviation_hz && obs.deviation_hz == out.symbols[i],
+                "observation does not address the measured sample");
+    }
     auto s = analyzer.status();
     require(std::get<bool>(s.at("locked")), "missing timing lock");
     require(std::get<std::string>(s.at("sync_pattern")) == "BS-DATA",
@@ -98,7 +113,7 @@ int main()
     require(std::get<dmr::Index>(s.at("input_sample_index_48k")) == 10 * frames,
             "wrong RF index");
     analyzer.set_threshold(0);
-    analyzer.process(hz.data(), power.data(), hz.size(), out);
-    require(out.symbols.empty(), "below-threshold leakage");
+    analyzer.process(hz.data(), power.data(), hz.size(), out, &observations);
+    require(out.symbols.empty() && observations.empty(), "below-threshold leakage");
     std::cout << "PASS standalone C++ API\n";
 }

@@ -463,6 +463,11 @@ start a new window. The count threshold marks preliminary results. For an
 offline export, use `--level-stats levels.jsonl` with `dmr_replay`.
 [Measurement definitions, JSONL fields and replay examples](docs/modulation-analysis-m1.md)
 
+Use `--symbol-history history.json` in offline IQ replay to export
+symbol statistics conditioned on the preceding and following decisions.
+DMR also exports separate statistics for identified timeslots.
+[Symbol history definitions and replay examples](docs/modulation-analysis-m2.md)
+
 - **4FSK eye diagram.** Overlays two-symbol traces from the matched-filter
   frequency signal. Time in milliseconds is horizontal and frequency
   deviation in Hz is vertical. The density of the traces shows how runs of

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "symbol_observation.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -67,7 +69,8 @@ public:
     void process(const float* hz, const float* power, std::size_t count,
                  std::vector<M17LinkSetup>& events,
                  M17Samples* measurements = nullptr, int threshold_dbfs = -75,
-                 std::vector<M17VoiceFrame>* voice = nullptr);
+                 std::vector<M17VoiceFrame>* voice = nullptr,
+                 std::vector<SymbolObservation>* observations = nullptr);
     const M17Status& status() const { return reading; }
 
 private:
@@ -131,6 +134,8 @@ private:
     unsigned prbs_window_errors = 0;
     unsigned prbs_position = 0;
     uint64_t samples = 0;
+    uint64_t observation_segment = 0;
+    bool observing_payload = false;
     std::size_t payload_count = 0;
 };
 }

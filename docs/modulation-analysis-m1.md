@@ -84,8 +84,9 @@ Each following record is one complete window. The inclusive
 `first_accepted_symbol` through `accepted_symbols` range is a one-based
 ordinal over accepted decisions, with `segment` changing at breaks.
 These ordinals do not establish sample-clock adjacency. Exact sample
-position and timeslot are `null` pending the structured observation path
-in M2. Absolute RF frequency, calibration, gain, source revision and
+position and timeslot remain `null` in this schema. The separate
+[M2 history export](modulation-analysis-m2.md) uses time-based observations.
+Absolute RF frequency, calibration, gain, source revision and
 capture time are absent from this schema because this replay command
 does not establish them. Each record contains counts, classification
 and provisional flags, inclusion in the fit, gap and Q arrays in

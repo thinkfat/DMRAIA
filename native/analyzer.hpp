@@ -1,4 +1,6 @@
 #pragma once
+#include "symbol_observation.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -44,14 +46,15 @@ public:
     void process(const float* hz,
                  const float* power,
                  std::size_t samples,
-                 Output& out);
+                 Output& out,
+                 std::vector<SymbolObservation>* observations = nullptr);
     void set_threshold(double db);
     void set_tracking(bool enabled, Output& out);
     Fields status() const;
     std::optional<double> sync_ber() const;
 
 private:
-    void frame(Output& out);
+    void frame(Output& out, std::vector<SymbolObservation>* observations);
     void optimize(const float* window, Output& out);
     void update_weak_clock(const float* window, int frames, Output& out);
     void track(const float* window, Output& out);
@@ -119,6 +122,10 @@ private:
     bool valid = false;
     bool clean = false;
     bool measuring_symbols = false;
+    uint64_t observation_segment = 0;
+    double observation_phase = 0;
+    double sync_center = 0;
+    double sync_step = 0;
     std::string source = "WAIT_SYNC";
     std::string mode = "ACQUIRE";
     std::string reason = "INIT";

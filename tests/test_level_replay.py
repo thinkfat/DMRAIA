@@ -51,13 +51,15 @@ def root_cosine(t, alpha):
             )
 
 
-def iq_file(path, protocol, gain, offset):
+def iq_file(path, protocol, gain, offset, symbols=None):
     rate = 192000
     sps = rate // 4800
-    nominal, alpha, decimation, symbols = (
+    nominal, alpha, decimation, default_symbols = (
         (648, .2, 3, dmr_symbols()) if protocol == "dmr"
         else (800, .5, 4, m17_symbols())
     )
+    if symbols is None:
+        symbols = default_symbols
     half = 5 * sps
     pulse = [root_cosine(i / sps, alpha) for i in range(-half, half + 1)]
     scale = math.sqrt(sps / sum(tap * tap for tap in pulse))

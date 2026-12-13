@@ -64,6 +64,7 @@ struct Match {
     double phase = 0;
     double corr = 0;
     double score = 0;
+    double center = 0;
     double step = 0;
     const char* name = "";
 };
@@ -132,6 +133,7 @@ void scan_phase(const float* window,
                         phase,
                         dot / std::sqrt(norm * p.norm),
                         score,
+                        offset,
                         step,
                         p.name};
             }
@@ -208,8 +210,10 @@ void Analyzer::set_tracking(bool enabled, Output& out)
 void Analyzer::process(const float* hz,
                        const float* power,
                        std::size_t n,
-                       Output& out)
+                       Output& out,
+                       std::vector<SymbolObservation>* observations)
 {
+    prepare_observations(observations, n);
     out.events.clear();
     out.symbols.clear();
     out.symbol_breaks.clear();
@@ -225,11 +229,11 @@ void Analyzer::process(const float* hz,
         input += take;
         if (partial == 10) {
             partial = 0;
-            frame(out);
+            frame(out, observations);
         }
     }
 }
-void Analyzer::frame(Output& out)
+void Analyzer::frame(Output& out, std::vector<SymbolObservation>* observations)
 {
     double level = 0;
     for (float v : power_frame) {
@@ -292,6 +296,22 @@ void Analyzer::frame(Output& out)
             double f = phase - i;
             out.symbols.push_back((1 - f) * data[i] +
                                   f * data[std::min(i + 1, 9)]);
+            if (observations) {
+                const double position = std::min(phase, 9.);
+                if (!measuring_symbols ||
+                    std::abs(position - observation_phase) > 3.) {
+                    ++observation_segment;
+                }
+                observation_phase = position;
+                SymbolObservation symbol;
+                symbol.sample_index = input - 10 + i;
+                symbol.ordinal = input / 10 - 1;
+                symbol.segment = observation_segment;
+                symbol.fractional_sample = position - i;
+                symbol.deviation_hz = out.symbols.back();
+                classify_symbol(symbol, sync_center, sync_step);
+                observations->push_back(symbol);
+            }
             if (eye_since >= 48) {
                 eye_since = 0;
                 auto& eye = out.eyes.emplace_back();
@@ -455,6 +475,11 @@ void Analyzer::optimize(const float* window, Output& out)
                                       : "SYNC_ACQUIRE",
                              info);
                 source = rescue ? "SYNC-RESCUE" : "SYNC";
+                if (!verify) {
+                    ++observation_segment;
+                }
+                sync_center = m.center;
+                sync_step = m.step;
                 locked = valid = true;
                 bad = 0;
                 last_seen = at;

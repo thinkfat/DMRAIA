@@ -9,13 +9,17 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | --- | --- | --- |
 | M0 · Repository-Audit und Baseline | PASS | Build, Regressionen und Replay-Messprotokoll für DMR und M17 abgeschlossen. |
 | M0 · DB0FDA-Aufnahme | PASS | Der Benutzer hat die lokale Aufnahme vom 5. Dezember 2026 eindeutig DB0FDA zugeordnet. Aufnahmeparameter stehen im Sidecar. |
-| M0 · Live-SDR-Baseline | BLOCKED | `--list-devices` meldet keine RTL-SDR-Geräte. Für M17 fehlt zusätzlich eine echte Signalquelle. |
+| M0 · Live-SDR-Baseline | BLOCKED | Beim M0-Audit war kein RTL-SDR erreichbar. DMR-Hardwareprüfung später unter M2 durchgeführt. Für M17 fehlt eine echte Signalquelle. |
 | M1 · Symbolstatistik und linearer Fit | PASS | Implementierung, automatisierte Abnahme und Linux-Replay-Performance für DMR und M17 abgeschlossen. |
 | M1 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat die GUI-Sichtprüfung erfolgreich durchgeführt. Die Qt-Offscreen-Prüfung war ebenfalls erfolgreich. |
 | M1 · Prüfung mit physischem RTL-SDR | PASS | Der Benutzer hat die Prüfung erfolgreich durchgeführt. |
-| M2 · Symbolhistorienabhängige Statistik | TODO | Wartet auf Abschluss von M1 und ausdrückliche Freigabe. |
-| M3 · Konditionierte Histogramme und Eye-Diagramme | TODO | Abhängig von M2. |
-| M4 · DB0FDA-Replay und Diagnose | TODO | Aufnahme identifiziert. M2 und M3 sowie die Zuordnung des Screenshot-Intervalls stehen aus. |
+| M1/M2 · macOS-Prüfung | TODO | Vom Benutzer verschoben. |
+| M2 · Symbolhistorienabhängige Statistik | PASS | DMR- und M17-Beobachtung, Matrix-/Tensor-Export, Regressionen und Linux-Replay-Performance geprüft. |
+| M2 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat die GUI-Sichtprüfung erfolgreich durchgeführt. |
+| M2 · Physischer DMR-Empfang | PASS | Zwei 60-s-Mitschnitte ohne gemeldete IQ-Verluste. Reale DMR-Statistik mit TS1 und TS2 bei 438,3125 MHz verifiziert. |
+| M2 · Physischer M17-Empfang | BLOCKED | Keine reale M17-Signalquelle verfügbar. |
+| M3 · Konditionierte Histogramme und Eye-Diagramme | TODO | Abhängig von M2 und ausdrücklicher Freigabe. |
+| M4 · DB0FDA-Replay und Diagnose | TODO | Aufnahme identifiziert. M3 und die Zuordnung des Screenshot-Intervalls stehen aus. |
 | M5 · Protokollunabhängiger FM-Messpfad | TODO | Nach M4 oder dessen dokumentierter Blockierung. |
 | M6 · FM-Oszilloskop und Rechteckabgleich | TODO | Abhängig von M5. |
 | M7 · FM-Basisbandspektrum und Klirrfaktor | TODO | Abhängig von M5, GUI nach M6. |
@@ -83,10 +87,45 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
   JSONL-Export lag der geringste Durchsatz bei 0,674 MS/s. Events und
   Spektrumexporte waren in allen verglichenen Modi byteidentisch zu M0.
 - Der Benutzer hat die GUI-Sichtprüfung und die Prüfung mit physischem
-  RTL-SDR erfolgreich abgeschlossen. macOS ist `NOT RUN`. DB0FDA ist als
-  numerische Screenshot-Fixture geprüft.
-  M2 benötigt als eigene Erweiterung zeitbezogene Beobachtungen und
-  explizite Freigabe.
+  RTL-SDR erfolgreich abgeschlossen. Die macOS-Prüfung wurde auf Wunsch
+  des Benutzers verschoben. DB0FDA ist als numerische Screenshot-Fixture
+  geprüft.
+
+## M2-Übergabe
+
+- Ausgangspunkt ist `2ad810b` (`M1_handoff`) auf `dev_v2`. Soll sind
+  strukturierte Beobachtungen mit Zeitbezug, lückenfreie Matrix- und
+  Tensorstatistik und reproduzierbare Exporte für DMR und M17.
+- Ist sind zeitbezogene Beobachtungen aus `native/analyzer.*` und
+  `src/m17_receiver.*`, die Zeit- und Slotzuordnung in
+  `src/symbol_history.*` und der separate Replay-Export über
+  `src/history_export.hpp` und `src/main.cpp`. Definitionen, JSON-Felder
+  und Referenzwerte stehen in der [M2-Dokumentation](modulation-analysis-m2.md).
+- `cmake --build build/m0-audit/cmake --parallel 4` und `ctest --test-dir
+  build/m0-audit/cmake --output-on-failure --parallel 4` mit Qt, M17 und
+  aktivierter DMR-Audioreferenz ergeben 16/16 Tests. Der separate GNU-Make-Build
+  mit `make -j3 test gui DMR_REFERENCE_DIR=<repo>/tests/reference
+  DMR_REFERENCE_AUDIO=1` war erfolgreich. Beide verwendeten den
+  vorhandenen Audio-Decoderpfad. Die DMR-Regression liefert 84 TS2-Bursts
+  und bitidentisches PCM. M17-Codec-2-Direktvergleich, vier WAV-Generator-Tests
+  und FFT-/FIR-Tests einschließlich der erzwungenen skalaren Varianten
+  waren ebenfalls erfolgreich. Rohprotokolle liegen unter `build/m2-verification/`.
+- Automatisiert geprüft sind exakte Kohorten und Modellsollwerte innerhalb
+  0,01 Hz, DMR-Slotwechsel, Aussetzer, der Reset und byteidentische M2-Exporte
+  bei drei Blockaufteilungen. M17 zeigt 19 getrennte Payloads und erreicht
+  im idealen Lauf exakt 3.496 Entscheidungen, 3.477 Paare und 3.458 Tripel.
+- Die mediane CLI-CPU-Zeit gegenüber M0 änderte sich bei deaktiviertem
+  M2 um −0,77 % für DMR und +0,24 % für M17. Im aktiven Modus verarbeitete
+  der langsamste Replay 3,869 MS/s (DMR) beziehungsweise 12,921 MS/s (M17).
+  Ereignis- und Spektrumexporte waren im Vergleichslauf byteidentisch.
+- Der physische RTL-SDR lieferte zwei 60-s-CU8-Mitschnitte ohne vom
+  USB-Ring gemeldete Verluste. Bei 438,3125 MHz ergab der DMR-Replay
+  281.613 verwertbare Symbolentscheidungen und rund 265.000 Tripel.
+  Die Ereignis-CSV stimmt mit dem Live-Lauf überein. JSON und CSV sind
+  bei zwei Blockaufteilungen byteidentisch. [Versuchsaufbau und Messwerte](modulation-analysis-m2.md#physical-rtl-sdr-check)
+- Die Qt-Offscreen-Regression war erfolgreich. Der Benutzer hat auch die
+  GUI-Sichtprüfung erfolgreich abgeschlossen. macOS ist verschoben. Die
+  kohortenbasierte Darstellung gehört zu M3.
 
 ## DB0FDA-Aufnahme für M4
 
