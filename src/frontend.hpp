@@ -23,8 +23,9 @@ public:
     explicit ChannelFrontend(ReceiveFilter filter = ReceiveFilter::rrc,
                              int input_rate = 64000);
     void set_receive_filter(ReceiveFilter filter);
-    void
-    process(const float* interleaved, std::size_t pairs, ChannelBlock& out);
+    // Optional linear IQ power aligned with fm48, before the RX filter delay.
+    void process(const float* interleaved, std::size_t pairs, ChannelBlock& out,
+                 std::vector<float>* prefilter_power = nullptr);
 
 private:
     void filter_sample(float hz, float power, ChannelBlock& out);

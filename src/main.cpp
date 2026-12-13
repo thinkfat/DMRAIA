@@ -1,5 +1,6 @@
 #include "analyzer.hpp"
 #include "decoder.h"
+#include "fm_export.hpp"
 #include "frontend.hpp"
 #include "history_export.hpp"
 #include "iq_capture.hpp"
@@ -50,6 +51,10 @@ struct Options {
     fs::path measurements;
     fs::path level_stats;
     fs::path symbol_history;
+    fs::path fm_analysis;
+    dmr::FmSettings fm;
+    std::optional<int> fm_input_bandwidth;
+    bool fm_only = false;
     int level_window = dmr::LevelAnalysis::default_window;
     int level_minimum = dmr::LevelAnalysis::default_minimum_count;
     int level_mask = dmr::LevelAnalysis::all_levels;
@@ -96,6 +101,10 @@ Options parse(int argc, char** argv)
         std::string opt = argv[i];
         if (opt == "--rrc-bypass") {
             o.receive_filter = dmr::ReceiveFilter::bypass;
+            continue;
+        }
+        if (opt == "--fm-only") {
+            o.fm_only = true;
             continue;
         }
         if (++i == argc) {
@@ -161,6 +170,21 @@ Options parse(int argc, char** argv)
             o.spectrum = value;
         } else if (opt == "--wide-iq") {
             o.wide_iq = value;
+        } else if (opt == "--fm-analysis") {
+            o.fm_analysis = value;
+        } else if (opt == "--fm-path") {
+            if (value != "narrow" && value != "wide") {
+                throw std::runtime_error("Expected FM path narrow or wide");
+            }
+            o.fm.path = value == "wide" ? dmr::FmPath::wide : dmr::FmPath::narrow;
+        } else if (opt == "--fm-peak-hz") {
+            o.fm.peak_hz = integer(value, 0, 48000);
+        } else if (opt == "--fm-modulation-hz") {
+            o.fm.modulation_hz = integer(value, 0, 48000);
+        } else if (opt == "--fm-gate-dbfs") {
+            o.fm.gate_dbfs = integer(value, -140, 0);
+        } else if (opt == "--fm-input-bw") {
+            o.fm_input_bandwidth = integer(value, 1, 64000);
         } else if (opt == "--measurements") {
             o.measurements = value;
         } else if (opt == "--level-stats") {
@@ -199,13 +223,26 @@ Options parse(int argc, char** argv)
             throw std::runtime_error("Unknown option: " + opt);
         }
     }
-    if (o.events.empty()) {
+    if (o.events.empty() && !o.fm_only) {
         throw std::runtime_error("--events is required");
+    }
+    if (o.fm_only && (o.fm_analysis.empty() || !o.wav.empty() || !o.states.empty() ||
+                      !o.measurements.empty() || !o.checkpoints.empty() ||
+                      !o.level_stats.empty() || !o.symbol_history.empty())) {
+        throw std::runtime_error("--fm-only requires --fm-analysis and excludes decoder exports");
+    }
+    const bool wide_fm = !o.fm_analysis.empty() && o.fm.path == dmr::FmPath::wide;
+    if (wide_fm && !o.raw_rate && o.wide_iq.empty()) {
+        throw std::runtime_error("Wide FM requires Raw IQ or a centered --wide-iq companion");
+    }
+    if (o.fm_input_bandwidth && (o.raw_rate || o.fm_analysis.empty() ||
+                               *o.fm_input_bandwidth > o.channel_rate.value_or(64000))) {
+        throw std::runtime_error("--fm-input-bw describes usable bandwidth for Channel IQ FM replay");
     }
     if ((o.raw_rate || o.live) && o.channel_rate) {
         throw std::runtime_error("--channel-rate is for Channel IQ replay");
     }
-    if (!o.m17 && (o.channel_rate == 48000 ||
+    if (!o.fm_only && !o.m17 && (o.channel_rate == 48000 ||
                    o.receive_filter == dmr::ReceiveFilter::rrc_05)) {
         throw std::runtime_error("48 kS/s Channel IQ and RRC 0.5 require M17 mode");
     }
@@ -214,8 +251,8 @@ Options parse(int argc, char** argv)
         throw std::runtime_error(
             "DMR slot states, measurements and checkpoints require DMR mode");
     }
-    if (!o.wide_iq.empty() && o.spectrum.empty()) {
-        throw std::runtime_error("--wide-iq requires --spectrum DIR");
+    if (!o.wide_iq.empty() && o.spectrum.empty() && !wide_fm) {
+        throw std::runtime_error("--wide-iq requires --spectrum or Wide FM analysis");
     }
     if (o.raw_rate && !dmr::RawFrontend::valid_rate(o.raw_rate)) {
         throw std::runtime_error(
@@ -233,6 +270,9 @@ Options parse(int argc, char** argv)
         throw std::runtime_error("Expected raw format cf32 or cu8");
     }
     if (o.live) {
+        if (!o.fm_analysis.empty()) {
+            throw std::runtime_error("--fm-analysis exports IQ file replay; use the GUI for live FM");
+        }
         if (!o.symbol_history.empty()) {
             throw std::runtime_error("--symbol-history requires IQ file replay");
         }
@@ -351,12 +391,12 @@ void replay(const Options& o)
     std::optional<dmr::M17Audio> m17_audio;
     std::unique_ptr<void, decltype(&dmr_voice_destroy)> voice(
         nullptr, dmr_voice_destroy);
-    if (o.m17) {
+    if (!o.fm_only && o.m17) {
         m17.emplace();
         if (!o.wav.empty()) {
             m17_audio.emplace();
         }
-    } else {
+    } else if (!o.fm_only) {
         voice.reset(dmr_voice_create(!o.wav.empty()));
         if (!voice) {
             throw std::bad_alloc();
@@ -373,7 +413,10 @@ void replay(const Options& o)
         wav = std::make_unique<OutputFile>(o.wav);
         wav_header(*wav, 0, wav_channels);
     }
-    OutputFile events(o.events);
+    std::unique_ptr<OutputFile> events;
+    if (!o.events.empty()) {
+        events = std::make_unique<OutputFile>(o.events);
+    }
     std::optional<dmr::RawFrontend> raw;
     if (o.raw_rate) {
         raw.emplace(o.raw_rate, *o.tuner_offset, o.channel_bw.value_or(12000));
@@ -387,13 +430,13 @@ void replay(const Options& o)
     dmr::IQResampler wide_resampler;
     std::vector<dmr::IQ> channel48;
     std::vector<dmr::IQ> wide48;
-    if (!o.spectrum.empty()) {
-        if (!o.wide_iq.empty()) {
-            wide.open(o.wide_iq, std::ios::binary);
-            if (!wide) {
-                throw std::runtime_error("Cannot open wideband IQ");
-            }
+    if (!o.wide_iq.empty()) {
+        wide.open(o.wide_iq, std::ios::binary);
+        if (!wide) {
+            throw std::runtime_error("Cannot open wideband IQ");
         }
+    }
+    if (!o.spectrum.empty()) {
         fs::create_directories(o.spectrum);
         spectrum =
             std::make_unique<dmr::Spectrum>(raw.has_value() || wide.is_open());
@@ -481,7 +524,9 @@ void replay(const Options& o)
         m17 ? "sample_48k,frame,crc_ok,source,destination,type,offset_hz,"
               "correlation,inverted,lsf_hex\n"
             : "sample_48k,slot,pattern\n";
-    events.write(header.data(), header.size());
+    if (events) {
+        events->write(header.data(), header.size());
+    }
     const int channel_rate = o.channel_rate.value_or(64000);
     const auto receive_filter = o.receive_filter.value_or(
         m17 ? dmr::ReceiveFilter::rrc_05 : dmr::ReceiveFilter::rrc);
@@ -539,6 +584,17 @@ void replay(const Options& o)
         level_output->write(json.data(), json.size());
     };
     dmr::ChannelFrontend frontend(receive_filter, channel_rate);
+    std::optional<dmr::FmBranch> fm;
+    std::optional<dmr::FmExport> fm_export;
+    const bool wide_fm = !o.fm_analysis.empty() && o.fm.path == dmr::FmPath::wide;
+    if (!o.fm_analysis.empty()) {
+        fs::create_directories(o.fm_analysis);
+        fm_export.emplace(o.fm_analysis);
+        auto bandwidth = dmr::fm_bandwidth(o.fm.path, channel_rate,
+            raw ? std::optional<int>(o.channel_bw.value_or(12000)) : std::nullopt,
+            o.fm_input_bandwidth);
+        fm.emplace(o.fm, channel_rate, bandwidth);
+    }
     const auto spectrum_iq = [&](dmr::IQResampler& resampler,
                                  const float* input, std::size_t count,
                                  std::vector<dmr::IQ>& out) {
@@ -644,7 +700,7 @@ void replay(const Options& o)
             raw->process(iq.data(),
                          pairs,
                          channel64,
-                         (spectrum || !dumps.empty()) ? &wide64 : nullptr);
+                         (spectrum || !dumps.empty() || wide_fm) ? &wide64 : nullptr);
             pairs = channel64.size() / 2;
             channel = channel64.data();
             if (!dumps.empty()) {
@@ -652,16 +708,16 @@ void replay(const Options& o)
                 dumps[6]->write(wide64.data(), wide64.size() * sizeof(float));
             }
         }
+        if (wide.is_open() &&
+            !wide.read(reinterpret_cast<char*>(wide_raw.data()), bytes)) {
+            throw std::runtime_error("Wideband IQ incomplete");
+        }
         if (spectrum) {
             spectrum_iq(channel_resampler, channel, pairs, channel48);
             if (raw) {
                 wide_resampler.process(wide64.data(), pairs, wide48);
             }
             if (wide.is_open()) {
-                if (!wide.read(reinterpret_cast<char*>(wide_raw.data()),
-                               bytes)) {
-                    throw std::runtime_error("Wideband IQ incomplete");
-                }
                 spectrum_iq(wide_resampler, wide_raw.data(), bytes / 8, wide48);
             }
             spectrum->process((raw || wide.is_open()) ? wide48.data()
@@ -669,7 +725,16 @@ void replay(const Options& o)
                               channel48.data(),
                               channel48.size());
         }
-        frontend.process(channel, pairs, block);
+        if (!o.fm_only || !wide_fm) {
+            frontend.process(channel, pairs, block, fm ? fm->narrow_power() : nullptr);
+        }
+        if (fm) {
+            const auto* wide_data = raw ? wide64.data() : wide_raw.data();
+            fm_export->push(fm->measurement, fm->input(block, wide_data, pairs));
+        }
+        if (o.fm_only) {
+            continue;
+        }
         if (m17) {
             m17->process(block.hz.data(), block.power.data(), block.hz.size(),
                          link_setup, level_output ? &level_samples : nullptr, -75,
@@ -689,7 +754,7 @@ void replay(const Options& o)
                 recovered_links += link.from_lich;
                 const auto type = link.crc_ok ? std::to_string(link.type) : "";
                 if (std::fprintf(
-                        events.stream, "%llu,%s,%d,%s,%s,%s,%.6g,%.6g,%d,%s\n",
+                        events->stream, "%llu,%s,%d,%s,%s,%s,%.6g,%.6g,%d,%s\n",
                         static_cast<unsigned long long>(link.sync_sample),
                         link.from_lich ? "lich" : "lsf",
                         int(link.crc_ok), link.source.c_str(),
@@ -783,7 +848,7 @@ void replay(const Options& o)
             const auto& e = batch[j];
             slot_state.observe(e);
             record(e.sample);
-            if (std::fprintf(events.stream,
+            if (std::fprintf(events->stream,
                              "%lld,%d,%d\n",
                              static_cast<long long>(e.sample),
                              e.slot,
@@ -813,11 +878,11 @@ void replay(const Options& o)
         }
         wav_header(*wav, static_cast<uint32_t>(bytes), wav_channels);
     }
+    if (wide.is_open() &&
+        (wide.peek() != std::ifstream::traits_type::eof() || wide.bad())) {
+        throw std::runtime_error("Wideband IQ length or read error");
+    }
     if (spectrum) {
-        if (wide.is_open() &&
-            (wide.peek() != std::ifstream::traits_type::eof() || wide.bad())) {
-            throw std::runtime_error("Wideband IQ length or read error");
-        }
         export_spectrum(*spectrum,
                         raw || wide.is_open(),
                         *curve,
@@ -844,7 +909,18 @@ void replay(const Options& o)
     if (wav) {
         wav->close();
     }
-    events.close();
+    if (events) {
+        events->close();
+    }
+    if (fm_export) {
+        double origin = channel_rate == 64000 ? (64. / 3 - .5) / 64000 : -.5 / 48000;
+        if (raw) {
+            origin -= double(raw->delay_input_samples()) / o.raw_rate;
+        }
+        fm_export->finish(fm->measurement.reading(), o.fm,
+                         {o.input.string(), raw ? o.raw_rate : channel_rate, cu8,
+                          o.tuner_offset, wide_fm ? o.wide_iq.string() : "", origin});
+    }
     if (level_output) {
         level_output->close();
     }
@@ -891,7 +967,12 @@ void replay(const Options& o)
     if (wav) {
         wav->complete = true;
     }
-    events.complete = true;
+    if (events) {
+        events->complete = true;
+    }
+    if (fm_export) {
+        fm_export->keep();
+    }
     if (level_output) {
         level_output->complete = true;
     }
@@ -901,7 +982,11 @@ void replay(const Options& o)
     for (auto& f : dumps) {
         f->complete = true;
     }
-    if (m17) {
+    if (o.fm_only) {
+        const auto reading = fm->measurement.reading();
+        std::cout << "fm_samples48=" << reading.samples
+                  << " valid=" << reading.valid_samples << '\n';
+    } else if (m17) {
         const auto& status = m17->status();
         std::cout << "samples48=" << samples << " m17_lsf=" << valid_links
                   << " m17_lsf_bad_crc=" << rejected_links
@@ -943,6 +1028,10 @@ int main(int argc, char** argv)
                      " [--level-window 256|512|1024|2048|4096]"
                      " [--level-min-count N] [--level-fit-mask MASK]\n";
         std::cout << "Symbol history (IQ replay): --symbol-history OUT.json\n";
+        std::cout << "FM analysis (IQ replay): --fm-analysis DIR [--fm-only]"
+                     " [--fm-path narrow|wide] [--fm-peak-hz N]"
+                     " [--fm-modulation-hz N] [--fm-gate-dbfs N]"
+                     " [--fm-input-bw HZ]\n";
         return 0;
     }
     try {

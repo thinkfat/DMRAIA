@@ -1,6 +1,7 @@
 #pragma once
 #include "audio.hpp"
 #include "cohort_details.hpp"
+#include "fm_details.hpp"
 #include "config_dialog.hpp"
 #include "level_details.hpp"
 #include "messages.hpp"
@@ -74,6 +75,7 @@ class Window : public QWidget {
     Plots* plots = new Plots(scale);
     std::unique_ptr<LevelDetails> level_details;
     std::unique_ptr<CohortDetails> cohort_details;
+    std::unique_ptr<FmDetails> fm_details;
     QComboBox* source = new QComboBox;
     QComboBox* slot = new QComboBox;
     QLineEdit* path = new QLineEdit;
@@ -582,6 +584,10 @@ class Window : public QWidget {
             p.recorded_gain = {
                 display_config::gain(meta.value("rf_gain_db"), 10),
                 display_config::gain(meta.value("if_gain_db"))};
+            const auto nominal = meta.value("channel_bw_hz").toInt();
+            if (channel_file() && nominal >= 6000 && nominal <= 16000) {
+                p.recorded_fm_bandwidth = nominal;
+            }
         }
         if (!channel_file()) {
             try {
@@ -862,6 +868,16 @@ class Window : public QWidget {
             cohort_details->raise();
             cohort_details->activateWindow();
         })->setObjectName("showCohortDetails");
+        view->addAction(tr("FM measurements…"), this, [this] {
+            if (!fm_details) {
+                fm_details = std::make_unique<FmDetails>(
+                    session, settings, [this] { display(); }, this);
+            }
+            fm_details->set_wide_available(!channel_file());
+            fm_details->show();
+            fm_details->raise();
+            fm_details->activateWindow();
+        })->setObjectName("showFmDetails");
         auto* waterfall_3d = view->addAction(tr("3D Waterfall"));
         waterfall_3d->setCheckable(true);
         connect(waterfall_3d, &QAction::toggled, this,
@@ -1168,6 +1184,10 @@ class Window : public QWidget {
         if (cohort_details) {
             cohort_details->update_reading(f.get(), cohort);
         }
+        if (fm_details && fm_details->isVisible()) {
+            fm_details->set_wide_available(!channel_file());
+            fm_details->update_reading(f.get(), session.fm_request.load());
+        }
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
         state->setText(session_message(session.state()));
@@ -1316,6 +1336,9 @@ protected:
         audio.close();
         if (cohort_details) {
             cohort_details->close();
+        }
+        if (fm_details) {
+            fm_details->close();
         }
         settings.setValue("gui/window_geometry", saveGeometry());
         settings.sync();

@@ -20,8 +20,8 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M2 · Physischer M17-Empfang | BLOCKED | Keine reale M17-Signalquelle verfügbar. |
 | M3 · Konditionierte Histogramme und Eye-Diagramme | PASS | Automatisierte Prüfungen und GUI-Abnahme im Live- und Replay-Betrieb bestanden. |
 | M4 · DB0FDA-Replay und Diagnose | PASS | Faktorieller Replay mit realem Mitschnitt, synthetischen Kontrollen und reproduzierbarem Diagnosebericht. Der Screenshot dient als qualitativer Vergleich. |
-| M5 · Protokollunabhängiger FM-Messpfad | TODO | Wartet auf ausdrückliche Freigabe. |
-| M6 · FM-Oszilloskop und Rechteckabgleich | TODO | Abhängig von M5. |
+| M5 · Protokollunabhängiger FM-Messpfad | PASS | FM ohne Sync, Bandbreitenprüfung, Replay-Export, CPU-Vergleich und GUI-Abnahme bestanden. |
+| M6 · FM-Oszilloskop und Rechteckabgleich | TODO | Wartet auf ausdrückliche Freigabe. |
 | M7 · FM-Basisbandspektrum und Klirrfaktor | TODO | Abhängig von M5, GUI nach M6. |
 | M8 · Manueller Modulationsfrequenzgang und Pegelsweep | TODO | Abhängig von M6 und M7. |
 | M9 · Referenzrekonstruktion und Residualanalyse | TODO | Abhängig von M2, M5 und abgeschlossener oder blockierter M8-Abnahme. |
@@ -207,4 +207,33 @@ Die ersten 30 s wurden in M4 ausgewertet.
 - Die Frequenzanzeige im Screenshot ist als stehengebliebener Live-Wert
   des Hotspots erklärt. Die Screenshotwerte dienen als qualitativer
   Vergleich ohne Zeitabgleich. Eine zweite verifizierte reale Referenzaufnahme
-  lag nicht vor. macOS bleibt verschoben. M5 wartet auf Freigabe.
+  lag nicht vor. macOS bleibt verschoben.
+
+## M5-Übergabe
+
+- Ausgangspunkt ist `0c9c7a1` (`M4_handoff`). Schmalband verwendet den
+  vorhandenen FM-Abgriff vor dem RX-Pulsfilter. Breitband verwendet den
+  vorhandenen Wide-IQ-Zweig mit einem optionalen Diskriminator. Beide
+  messen mit 48 kS/s und eigener Pegelfreigabe. Der FM-Dialog zeigt den
+  mittleren Frequenzversatz, den AC-RMS-Hub und den Bandbreitenstatus.
+- Code in `src/fm_measurement.*`, `src/fm_export.hpp`, den bestehenden
+  Frontend-, CLI- und Qt-Pfaden sowie der ergänzten Qt-Übersetzung. Das
+  CLI exportiert FM-Hz, Gültigkeitsintervalle und Metadaten. Der
+  optionale Modus `--fm-only` läuft ohne Protokolldekodierung.
+  [Messdefinitionen und Reproduktion](modulation-analysis-m5.md)
+- `cmake --build build/m0-audit/cmake --parallel 4` und
+  `ctest --test-dir build/m0-audit/cmake --output-on-failure --parallel 4`
+  mit Qt, M17 und DMR-Audioreferenz ergeben 21/21 Tests. Der separate
+  GNU-Make-Build mit `make -j3 test gui DMR_REFERENCE_DIR=<repo>/tests/reference
+  DMR_REFERENCE_AUDIO=1` war erfolgreich. DMR liefert 84 TS2-Bursts und
+  bitidentisches PCM. Die Test- und Messprotokolle stehen unter
+  `build/m5-verification/`.
+- Träger und sinusförmige FM liegen bei den geprüften Raten und
+  Bandbreiten innerhalb von 1 Hz Offsetfehler und 1 % RMS-Hubfehler.
+  Gate, Unterbrechungen, Pufferüberlauf, Reset, Blockgrößen und der
+  Wechsel des Decoder-Pulsfilters wurden separat geprüft.
+- Der Benutzer hat den GUI-Test erfolgreich abgeschlossen.
+- Bei deaktiviertem FM-Zweig änderte sich die mediane CLI-CPU-Zeit
+  gegenüber M4 um −0,82 % für DMR und +0,83 % für M17. Die aktiven
+  GUI-Replays liefen für Wide/DMR und Narrow/M17 in Echtzeit. Ein neuer
+  physischer Live-SDR-Test und ein macOS-Lauf sind `NOT RUN`.

@@ -58,8 +58,8 @@ RawFrontend::RawFrontend(int rate, int offset, int bw)
             "Channel and wide analysis band must fit inside raw Nyquist interval");
     }
     set_bandwidth(bw);
-    wide_taps = lowpass(rate, 21000, 4000);
-    wide_phases = fractional_filters(rate, 21000, 4000, wide_taps);
+    wide_taps = lowpass(rate, wide_cutoff_hz, wide_transition_hz);
+    wide_phases = fractional_filters(rate, wide_cutoff_hz, wide_transition_hz, wide_taps);
     ring_i.resize(2 * channel_taps.size());
     ring_q.resize(2 * channel_taps.size());
     int divisor = std::gcd(offset, rate);
@@ -76,9 +76,9 @@ void RawFrontend::set_bandwidth(int hz)
     if (hz < 6000 || hz > 16000) {
         throw std::invalid_argument("Channel bandwidth must be 6000..16000 Hz");
     }
-    channel_taps = lowpass(input_rate, hz / 2., 2500);
+    channel_taps = lowpass(input_rate, hz / 2., narrow_transition_hz);
     channel_phases =
-        fractional_filters(input_rate, hz / 2., 2500, channel_taps);
+        fractional_filters(input_rate, hz / 2., narrow_transition_hz, channel_taps);
 }
 // GCC generates a baseline implementation and selects AVX2 only on capable CPUs.
 #if defined(__GNUC__) && !defined(__clang__) && defined(__x86_64__) &&         \

@@ -18,6 +18,16 @@ namespace dmr {
 namespace {
 constexpr double measurement_time_constant_s = 2.;
 constexpr uint64_t measurement_interval = Spectrum::rate / 4;
+constexpr uint64_t fm_enabled = uint64_t{1} << 40;
+constexpr uint64_t fm_wide = uint64_t{1} << 41;
+constexpr unsigned fm_epoch_shift = 42;
+
+FmSettings unpack_fm(uint64_t request)
+{
+    return {request & fm_wide ? FmPath::wide : FmPath::narrow,
+            int(request & 0xffff), int((request >> 16) & 0xffff),
+            int((request >> 32) & 0xff) - 140};
+}
 
 double measurement_weight(uint64_t samples)
 {
@@ -225,6 +235,21 @@ public:
     }
 };
 }
+void Session::request_fm(std::optional<FmSettings> settings)
+{
+    const auto epoch = (fm_request.load() >> fm_epoch_shift) + 1;
+    uint64_t request = epoch << fm_epoch_shift;
+    if (settings) {
+        request |= fm_enabled | uint64_t(settings->peak_hz) |
+                   (uint64_t(settings->modulation_hz) << 16) |
+                   (uint64_t(settings->gate_dbfs + 140) << 32);
+        if (settings->path == FmPath::wide) {
+            request |= fm_wide;
+        }
+    }
+    fm_request = request;
+}
+
 void Session::start(InputProfile p)
 {
     stop();
@@ -474,6 +499,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         bool reset_spectrum;
         std::optional<double> power_offset;
         bool reset_level_window;
+        int applied_bandwidth;
     };
     struct SymbolInput {
         std::vector<float> hz;
@@ -851,7 +877,10 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     });
 
     auto filter = receive_filter.load();
-    ChannelFrontend frontend(filter, p.rate == 48000 ? 48000 : 64000);
+    const auto channel_rate = p.rate == 48000 ? 48000 : 64000;
+    ChannelFrontend frontend(filter, channel_rate);
+    uint64_t fm_seen = 0;
+    std::optional<FmBranch> fm;
     ChannelBlock block;
     Spectrum spec(raw, -75, p.scale.noise_floor, true, p.scale.spectrum);
     IQResampler rc;
@@ -896,7 +925,23 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             filter = next_filter;
             frontend.set_receive_filter(filter);
         }
-        frontend.process(in.channel.data(), count, block);
+        const auto request = fm_request.load();
+        if (request != fm_seen || in.reset_level_window) {
+            fm_seen = request;
+            const auto settings = unpack_fm(request);
+            if ((request & fm_enabled) && (settings.path == FmPath::narrow || raw)) {
+                const auto ddc = raw ? std::optional<int>(in.applied_bandwidth)
+                                     : p.recorded_fm_bandwidth;
+                fm.emplace(settings, channel_rate, fm_bandwidth(settings.path, channel_rate, ddc));
+            } else {
+                fm.reset();
+            }
+        }
+        frontend.process(in.channel.data(), count, block, fm ? fm->narrow_power() : nullptr);
+        if (fm) {
+            const auto input = fm->input(block, in.wide.data(), count);
+            fm->measurement.push(input.hz.data(), input.power.data(), input.hz.size());
+        }
         samples += block.hz.size();
         const auto new_readings = spec.active / 2 - previous_readings;
         if (new_readings) {
@@ -924,6 +969,11 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             job->deviation_hz = p.scale.deviation_hz;
             auto& f = *job->frame;
             f.samples = samples;
+            f.fm_request = request;
+            if (fm) {
+                f.fm = fm->measurement.reading();
+                fm->measurement.discard();
+            }
             f.has_spectrum = spec.last_spectrum_end != 0;
             f.spectrum_readings = spectrum_displayed;
             f.power_calibration_offset_db = in.power_offset;
@@ -1062,7 +1112,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
         IqBlock input{
             {}, {}, threshold.load(), false, reset_spectrum, power_offset,
-            reset_level_window};
+            reset_level_window, applied_bw};
         if (rf) {
             rf->process(iq.data(), count, input.channel, &input.wide);
         } else {
@@ -1088,7 +1138,7 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     }
     channel.push(
         {{}, {}, threshold.load(), true, reset_spectrum, power_offset,
-         reset_level_window});
+         reset_level_window, applied_bw});
     channel.finish();
     symbols.finish();
     decoder.finish();

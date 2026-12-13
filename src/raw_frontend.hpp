@@ -9,6 +9,9 @@ namespace dmr {
 class RawFrontend {
 public:
     static constexpr int output_rate = 64000;
+    static constexpr int wide_cutoff_hz = 21000;
+    static constexpr int wide_transition_hz = 4000;
+    static constexpr int narrow_transition_hz = 2500;
     static constexpr int min_rate = 225001;
     static constexpr int max_rate = 3200000;
     static constexpr bool valid_rate(int rate)

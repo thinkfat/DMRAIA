@@ -1003,6 +1003,10 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
             <source>Symbol transition matrix…</source>
             <translation>Symbol-Übergangsmatrix…</translation>
         </message>
+        <message>
+            <source>FM measurements…</source>
+            <translation>FM-Messungen…</translation>
+        </message>
     </context>
     <context>
         <name>CohortDetails</name>
@@ -1081,6 +1085,93 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>Eye and histogram show all decisions.</source>
             <translation>Augendiagramm und Histogramm zeigen alle Entscheidungen.</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmDetails</name>
+        <message>
+            <source>FM measurements</source>
+            <translation>FM-Messungen</translation>
+        </message>
+        <message>
+            <source>Narrow</source>
+            <translation>Schmalband</translation>
+        </message>
+        <message>
+            <source>Wide</source>
+            <translation>Breitband</translation>
+        </message>
+        <message>
+            <source>FM input</source>
+            <translation>FM-Eingang</translation>
+        </message>
+        <message>
+            <source>Expected peak deviation (Hz)</source>
+            <translation>Erwarteter Spitzenhub (Hz)</translation>
+        </message>
+        <message>
+            <source>Highest modulation frequency (Hz)</source>
+            <translation>Höchste Modulationsfrequenz (Hz)</translation>
+        </message>
+        <message>
+            <source>FM power gate (dBFS)</source>
+            <translation>FM-Pegelschwelle (dBFS)</translation>
+        </message>
+        <message>
+            <source>Measurement rate</source>
+            <translation>Messrate</translation>
+        </message>
+        <message>
+            <source>48 kS/s</source>
+            <translation>48 kS/s</translation>
+        </message>
+        <message>
+            <source>Nominal IQ bandwidth</source>
+            <translation>Nominelle IQ-Bandbreite</translation>
+        </message>
+        <message>
+            <source>RF planning half-range</source>
+            <translation>HF-Planungsbereich ab Kanalmitte</translation>
+        </message>
+        <message>
+            <source>Frequency from channel center (Hz)</source>
+            <translation>Frequenz relativ zur Kanalmitte (Hz)</translation>
+        </message>
+        <message>
+            <source>RMS deviation (Hz)</source>
+            <translation>RMS-Hub (Hz)</translation>
+        </message>
+        <message>
+            <source>Dropped FM samples</source>
+            <translation>Verlorene FM-Samples</translation>
+        </message>
+        <message>
+            <source>Waiting for FM samples.</source>
+            <translation>Warte auf FM-Samples.</translation>
+        </message>
+        <message>
+            <source>%1 Hz</source>
+            <translation>%1 Hz</translation>
+        </message>
+        <message>
+            <source>Collecting a measurement window.</source>
+            <translation>Messfenster wird gefüllt.</translation>
+        </message>
+        <message>
+            <source>Below FM gate or settling.</source>
+            <translation>Unter der FM-Pegelschwelle oder im Einschwingen.</translation>
+        </message>
+        <message>
+            <source>Requested or measured FM exceeds the usable bandwidth.</source>
+            <translation>Angeforderte oder gemessene FM überschreitet die nutzbare Bandbreite.</translation>
+        </message>
+        <message>
+            <source>Measuring FM.</source>
+            <translation>FM-Messung läuft.</translation>
+        </message>
+        <message>
+            <source>Measuring FM. The source RF bandwidth is unknown.</source>
+            <translation>FM-Messung läuft. Die HF-Bandbreite der Quelle ist unbekannt.</translation>
         </message>
     </context>
 </TS>

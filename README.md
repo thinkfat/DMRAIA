@@ -103,6 +103,12 @@ GitHub Release. The app uses an ad-hoc signature for these builds.
 
 ## IQ inputs and CLI replay
 
+For FM measurements independent of protocol sync, open **View → FM
+measurements…** in the GUI or use `dmr_replay --fm-analysis DIR` with an IQ
+file. Narrow takes the discriminator output before the decoder pulse
+filter. Wide uses the existing wide IQ branch when available.
+[FM controls, bandwidth limits and export examples](docs/modulation-analysis-m5.md)
+
 ### Generate synthetic M17 test IQ
 
 The standalone fixture generator takes a speech WAV and produces a synthetic

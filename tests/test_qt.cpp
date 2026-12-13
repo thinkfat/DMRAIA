@@ -9,6 +9,81 @@
 
 #include <cstdio>
 
+static bool fm_replay(QApplication& app, const QString& file)
+{
+    Window window(file);
+    window.show();
+    auto* action = window.findChild<QAction*>("showFmDetails");
+    auto* bypass = window.findChild<QAction*>("rrcBypass");
+    auto* start = window.findChild<QPushButton*>("start");
+    auto* state = window.findChild<QLabel*>("receptionState");
+    if (!action || !bypass || !start || !state) {
+        return false;
+    }
+    action->trigger();
+    auto* dialog = window.findChild<QDialog*>("fmDetails");
+    auto* path = window.findChild<QComboBox*>("fmPath");
+    auto* mean = window.findChild<QLabel*>("fmMean");
+    auto* rms = window.findChild<QLabel*>("fmRms");
+    auto* status = window.findChild<QLabel*>("fmStatus");
+    auto* gate = window.findChild<QSpinBox*>("fmGate");
+    auto* reset = window.findChild<QPushButton*>("fmReset");
+    if (!dialog || !path || !mean || !rms || !status || !gate || !reset) {
+        return false;
+    }
+    const bool wide = file.endsWith("/raw.cf32");
+    const auto* model = static_cast<QStandardItemModel*>(path->model());
+    if (model->item(1)->isEnabled() != wide) {
+        return false;
+    }
+    auto wait_until = [&](const auto& ready) {
+        QElapsedTimer timer;
+        timer.start();
+        do {
+            app.processEvents();
+            if (ready()) {
+                return true;
+            }
+            QThread::msleep(5);
+        } while (timer.elapsed() < 5000);
+        return false;
+    };
+    const auto measured = [&] {
+        auto fmt = QLocale();
+        bool have_offset = false;
+        bool have_rms = false;
+        const auto offset = fmt.toDouble(mean->text(), &have_offset);
+        const auto deviation = fmt.toDouble(rms->text(), &have_rms);
+        return have_offset && have_rms && std::abs(offset - 1000) <= 1 &&
+               std::abs(deviation - 2000 / std::sqrt(2)) <= 14.14;
+    };
+    if (!wait_until(measured)) {
+        return false;
+    }
+    bypass->trigger();
+    if (!measured()) { // The downstream RX pulse filter does not reset M5.
+        return false;
+    }
+    if (wide) {
+        path->setCurrentIndex(1);
+        if (measured() || !wait_until(measured)) {
+            return false;
+        }
+    }
+    gate->setValue(-3);
+    if (measured() || !wait_until([&] { return status->text().startsWith("Below FM gate"); })) {
+        return false;
+    }
+    gate->setValue(-75);
+    reset->click();
+    if (measured() || !wait_until([&] { return state->text() == "End of file"; }) ||
+        !measured()) {
+        return false;
+    }
+    dialog->close();
+    return !dialog->isVisible();
+}
+
 static bool cohort_raster()
 {
     Plots plots(dmr::PlotScale{});
@@ -323,6 +398,9 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm") {
+        return fm_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
+    }
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--m17") {
         return m17_replay(app, QString::fromLocal8Bit(argv[2])) ? 0
                                                                : fail(__LINE__);

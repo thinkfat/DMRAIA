@@ -105,12 +105,16 @@ void ChannelFrontend::filter_sample(float hz, float power, ChannelBlock& out)
 
 void ChannelFrontend::process(const float* iq,
                               std::size_t pairs,
-                              ChannelBlock& out)
+                              ChannelBlock& out,
+                              std::vector<float>* prefilter_power)
 {
     out.fm64.clear();
     out.fm48.clear();
     out.hz.clear();
     out.power.clear();
+    if (prefilter_power) {
+        prefilter_power->clear();
+    }
     for (std::size_t n = 0; n < pairs; ++n) {
         float i = iq[2 * n];
         float q = iq[2 * n + 1];
@@ -121,7 +125,11 @@ void ChannelFrontend::process(const float* iq,
         prev_i = i;
         prev_q = q;
         if (input_rate == 48000) {
-            filter_sample(freq, i * i + q * q, out);
+            const float p = i * i + q * q;
+            if (prefilter_power) {
+                prefilter_power->push_back(p);
+            }
+            filter_sample(freq, p, out);
             continue;
         }
         out.fm64.push_back(freq);
@@ -138,6 +146,9 @@ void ChannelFrontend::process(const float* iq,
             phase += 4;
             until_output = phase / 3;
             phase %= 3;
+            if (prefilter_power) {
+                prefilter_power->push_back(p);
+            }
             filter_sample(h, p, out);
         }
         fm[write] = fm[write + 44] = freq;

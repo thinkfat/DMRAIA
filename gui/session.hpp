@@ -1,6 +1,7 @@
 #pragma once
 #include "cohort.hpp"
 #include "decoder.h"
+#include "fm_measurement.hpp"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
 #include "m17_receiver.hpp"
@@ -55,6 +56,7 @@ struct InputProfile {
     int rate = 64000;
     uint64_t replay_start_pair = 0;
     int bandwidth = 12000;
+    std::optional<int> recorded_fm_bandwidth;
     RtlSettings rtl;
     RtlGainLevels recorded_gain;
     PowerOffsets power_offsets;
@@ -85,6 +87,8 @@ struct DisplayFrame {
     MeasurementReadings measurements;
     std::optional<LevelWindow> level_window;
     uint64_t level_request = 0;
+    std::optional<FmReading> fm;
+    uint64_t fm_request = 0;
     uint64_t cohort_request = 0;
     std::optional<CohortReading> cohort;
     std::vector<uint32_t> cohort_eye_pixels;
@@ -134,6 +138,8 @@ public:
     std::atomic<bool> audio_available{false};
     // The GUI is the only writer. One atomic publishes the window and epoch.
     std::atomic<uint64_t> level_request{0};
+    std::atomic<uint64_t> fm_request{0};
+    void request_fm(std::optional<FmSettings> settings);
     static constexpr uint64_t cohort_enabled = 1u << 11;
     std::atomic<uint64_t> cohort_request{0};
     void request_cohort(CohortSelection selected, bool enabled)
