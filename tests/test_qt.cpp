@@ -84,6 +84,117 @@ static bool fm_replay(QApplication& app, const QString& file)
     return !dialog->isVisible();
 }
 
+static bool fm_scope_replay(QApplication& app, const QString& file)
+{
+    Window window(file);
+    window.show();
+    auto* tabs = window.findChild<QTabWidget*>("analysisTabs");
+    auto* status = window.findChild<QLabel*>("fmScopeStatus");
+    auto* frequency = window.findChild<QLabel*>("fmScopeFrequency");
+    auto* plateau = window.findChild<QLabel*>("fmScopePlateau");
+    auto* plot = window.findChild<QWidget*>("fmScopePlot");
+    auto* mode = window.findChild<QComboBox*>("fmScope_mode");
+    auto* trigger = window.findChild<QComboBox*>("fmScope_trigger");
+    auto* coupling = window.findChild<QComboBox*>("fmScope_coupling");
+    auto* reconstruction = window.findChild<QComboBox*>("fmScope_reconstruction");
+    auto* threshold = window.findChild<QSpinBox*>("fmScope_threshold");
+    auto* arm = window.findChild<QPushButton*>("fmScopeArm");
+    auto* reception = window.findChild<QLabel*>("receptionState");
+    if (!tabs || !status || !frequency || !plateau || !plot || !mode ||
+        !trigger || !coupling || !reconstruction || !threshold || !arm || !reception ||
+        reconstruction->currentText() != "Linear") {
+        return false;
+    }
+    tabs->setCurrentIndex(1);
+    auto* input = window.findChild<QAction*>("showFmDetails");
+    if (!input) {
+        return false;
+    }
+    input->trigger();
+    auto* details = window.findChild<QDialog*>("fmDetails");
+    auto* path = details ? details->findChild<QComboBox*>("fmPath") : nullptr;
+    if (!path) {
+        return false;
+    }
+    path->setCurrentIndex(1);
+    details->close(); // Scope still receives FM after closing the input dialog.
+    mode->setCurrentIndex(2);
+    trigger->setCurrentIndex(1);
+    threshold->setValue(425);
+    const auto wait_until = [&](const auto& ready) {
+        QElapsedTimer timer;
+        timer.start();
+        do {
+            app.processEvents();
+            if (ready()) {
+                return true;
+            }
+            QThread::msleep(5);
+        } while (timer.elapsed() < 5000);
+        qWarning() << status->text() << frequency->text() << plateau->text();
+        return false;
+    };
+    if (!wait_until([&] { return status->text() == "Single trace held."; })) {
+        return false;
+    }
+    const auto missing = QStringLiteral("—");
+    const auto held = plateau->text();
+    const auto values = held.split(" / ");
+    if (frequency->text() != "100,00" || values.size() != 2 ||
+        std::abs(QLocale().toDouble(values[0]) - 1425) > 10 ||
+        std::abs(QLocale().toDouble(values[1]) + 575) > 10) {
+        return false;
+    }
+    const auto dc = plot->grab().toImage();
+    coupling->setCurrentIndex(1);
+    const auto ac = plot->grab().toImage();
+    if (dc == ac || plateau->text() != held) {
+        return false;
+    }
+    reconstruction->setCurrentIndex(1);
+    const auto sinc = plot->grab().toImage();
+    if (sinc == ac || plateau->text() != held || frequency->text() != "100,00" ||
+        status->text() != "Single trace held.") {
+        return false;
+    }
+    reconstruction->setCurrentIndex(0);
+    if (plot->grab().toImage() != ac) {
+        return false;
+    }
+    const auto has_color = [&](const QColor& color) {
+        for (int y = 0; y < ac.height(); ++y) {
+            for (int x = 0; x < ac.width(); ++x) {
+                if (ac.pixelColor(x, y) == color) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    if (!has_color(QColor("#63e2e8")) || !has_color(QColor("#ffb75a"))) {
+        return false;
+    }
+    QElapsedTimer hold;
+    hold.start();
+    if (!wait_until([&] { return hold.elapsed() > 1400; }) || plateau->text() != held) {
+        return false;
+    }
+    arm->click();
+    if (frequency->text() != missing || !wait_until([&] {
+            return status->text() == "Single trace held." && plateau->text() != held;
+        })) {
+        return false;
+    }
+    mode->setCurrentIndex(1);
+    threshold->setValue(9999);
+    if (!wait_until([&] { return reception->text() == "End of file"; }) ||
+        frequency->text() != missing || !status->text().startsWith("Waiting for trigger")) {
+        return false;
+    }
+    tabs->setCurrentIndex(0);
+    return !plot->isVisible();
+}
+
 static bool cohort_raster()
 {
     Plots plots(dmr::PlotScale{});
@@ -398,6 +509,9 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm-scope") {
+        return fm_scope_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
+    }
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm") {
         return fm_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
     }

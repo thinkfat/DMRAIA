@@ -23,6 +23,23 @@ def iq(path, rate, offset=0, peak=0, mod=0, tuning=0, gap=False, seconds=1/3):
                                      amplitude * math.sin(phase)))
 
 
+def scope_iq(path):
+    rate = 256000
+    phase = 0.0
+    with path.open("wb") as stream:
+        for i in range(3 * rate):
+            peak = 1000 if i < 1.3 * rate else 800
+            hz = 425 + (peak if i % 2560 < 1280 else -peak)
+            phase += 2 * math.pi * (hz - 96000) / rate
+            amplitude = 0 if .9 * rate <= i < 1.3 * rate else .5
+            stream.write(struct.pack("<ff", amplitude * math.cos(phase),
+                                     amplitude * math.sin(phase)))
+    path.with_suffix(".cf32.txt").write_text(
+        "format=cf32\ninput_profile=raw\nprotocol=dmr\nsample_rate=256000\n"
+        "tuner_offset_hz=96000\nchannel_bw_hz=12000\n", encoding="utf-8",
+    )
+
+
 def replay(binary, source, out, *options, only=True, blocks="4096"):
     command = [binary, str(source), "--fm-analysis", str(out), "--block-size", blocks]
     if only:
@@ -128,7 +145,11 @@ def checks(binary, root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        if sys.argv[1] == "--gui":
+        if sys.argv[1] == "--gui-scope":
+            path = root / "square.cf32"
+            scope_iq(path)
+            subprocess.run([sys.argv[2], "--fm-scope", str(path)], check=True)
+        elif sys.argv[1] == "--gui":
             for rate, tuning, profile in ((64000, 0, "channel"), (256000, 96000, "raw")):
                 path = root / f"{profile}.cf32"
                 iq(path, rate, offset=1000, peak=2000, mod=1000,

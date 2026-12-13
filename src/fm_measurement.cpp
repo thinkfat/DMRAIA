@@ -47,6 +47,17 @@ void FmMeasurement::reset()
     break_signal();
 }
 
+FmBandwidthCheck check_fm_bandwidth(const FmSettings& settings,
+                                    const FmBandwidth& bandwidth,
+                                    double mean, double low, double high)
+{
+    const auto peak = std::max({double(settings.peak_hz), mean - low, high - mean});
+    const auto required = std::abs(mean) + peak + settings.modulation_hz;
+    const auto rf_limit = bandwidth.rf_half_range_hz.value_or(FmMeasurement::rate / 2);
+    return {required, required >= rf_limit ||
+                      settings.modulation_hz >= bandwidth.baseband_limit_hz};
+}
+
 void FmMeasurement::observe(float hz, std::vector<FmWindow>* windows)
 {
     if (!count) {
@@ -63,14 +74,10 @@ void FmMeasurement::observe(float hz, std::vector<FmWindow>* windows)
     if (count != window_samples) {
         return;
     }
-    const auto peak = std::max({double(settings.peak_hz), mean - low, high - mean});
-    const auto required = std::abs(mean) + peak + settings.modulation_hz;
-    const auto rf_limit = bandwidth.rf_half_range_hz.value_or(rate / 2);
-    const bool limited = required >= rf_limit ||
-                         settings.modulation_hz >= bandwidth.baseband_limit_hz;
-    latest = FmWindow{next + 1 - count, next + 1, segment, required, limited,
-                       std::nullopt, std::nullopt};
-    if (!limited) {
+    const auto check = check_fm_bandwidth(settings, bandwidth, mean, low, high);
+    latest = FmWindow{next + 1 - count, next + 1, segment, check.required_half_range_hz,
+                       check.limited, std::nullopt, std::nullopt};
+    if (!check.limited) {
         latest->mean_hz = mean;
         latest->rms_hz = std::sqrt(std::max(0., m2) / count);
     }

@@ -21,7 +21,11 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M3 · Konditionierte Histogramme und Eye-Diagramme | PASS | Automatisierte Prüfungen und GUI-Abnahme im Live- und Replay-Betrieb bestanden. |
 | M4 · DB0FDA-Replay und Diagnose | PASS | Faktorieller Replay mit realem Mitschnitt, synthetischen Kontrollen und reproduzierbarem Diagnosebericht. Der Screenshot dient als qualitativer Vergleich. |
 | M5 · Protokollunabhängiger FM-Messpfad | PASS | FM ohne Sync, Bandbreitenprüfung, Replay-Export, CPU-Vergleich und GUI-Abnahme bestanden. |
-| M6 · FM-Oszilloskop und Rechteckabgleich | TODO | Wartet auf ausdrückliche Freigabe. |
+| M6 · FM-Oszilloskop und Rechteckabgleich | PASS | Automatisierte Tests, Live-Lauf und GUI-Abnahme bestanden. |
+| M6 · Live-Lauf | PASS | Vom Benutzer erfolgreich durchgeführt. |
+| M6 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat die GUI mit dem synthetischen 100-Hz-Rechteck erfolgreich geprüft. |
+| M6 · Praktischer T7F-Abgleich | NOT RUN | Separate Hardwareprüfung mit kontrollierter Rechteckquelle. |
+| M6 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
 | M7 · FM-Basisbandspektrum und Klirrfaktor | TODO | Abhängig von M5, GUI nach M6. |
 | M8 · Manueller Modulationsfrequenzgang und Pegelsweep | TODO | Abhängig von M6 und M7. |
 | M9 · Referenzrekonstruktion und Residualanalyse | TODO | Abhängig von M2, M5 und abgeschlossener oder blockierter M8-Abnahme. |
@@ -237,3 +241,41 @@ Die ersten 30 s wurden in M4 ausgewertet.
   gegenüber M4 um −0,82 % für DMR und +0,83 % für M17. Die aktiven
   GUI-Replays liefen für Wide/DMR und Narrow/M17 in Echtzeit. Ein neuer
   physischer Live-SDR-Test und ein macOS-Lauf sind `NOT RUN`.
+
+## M6-Übergabe
+
+- Ausgangspunkt ist `3e99222` (`M5_handoff`). Der FM-Tab nutzt
+  die gültigen FM-Samples vor dem RX-Pulsfilter. Zeitbasis, Trigger,
+  Holdoff, Single-Hold und triggergerichtete Mittelung arbeiten auf
+  Samplenummern. Kopplung, Referenz und Y-Skalierung ändern die Erfassung
+  nicht. Die Plot-Aufbereitung läuft im vorhandenen Plot-Worker und
+  erhält Minima und Maxima. Die Darstellung lässt sich zwischen
+  Linear und Lanczos-Sinc umschalten, auch bei gehaltener Aufnahme.
+  Der optionale DMR-Sync-Trigger entfällt.
+- Die Messung liefert Hub, AC-RMS, DC-Mittelwert und Frequenz sowie
+  Plateau, Flankenzeit, Über- und Unterschwingen, Einschwingzeit,
+  Steigung und Drift für geeignete Rechtecke. Der Wide-IQ-Test
+  liefert 100,0000 Hz, +1425,00/−575,00 Hz Plateau, 23,86 µs
+  Flankenzeit und 7,32 % Überschwingen bei synthetischer idealer
+  FM-Rechteckmodulation. Der Empfangspfad beeinflusst die Flankenwerte.
+  [Definitionen, Bedienung und Schritte zur Sichtprüfung](modulation-analysis-m6.md)
+- Geändert wurden FM-Erfassung und -Auswertung in `src/fm_scope.*`,
+  Einbindung in Qt-Session und FM-Tab, deutscher Sprachkatalog,
+  CMake/GNU Make und Basisband-, IQ- sowie Qt-Tests. Der vorhandene
+  M5-FM-Export bleibt zur Offline-Reproduktion verwendbar.
+- CMake Release mit Qt, M17 und DMR-Audioreferenz ergibt 23/23 Tests.
+  GNU Make mit `test gui DMR_REFERENCE_AUDIO=1` und dem lokalen
+  Referenzverzeichnis ergibt 84 TS2-Bursts und bitidentisches PCM.
+  FFT und Raw-FIR wurden zusätzlich ohne die x86-SIMD-Spezialisierungen
+  in separaten Buildkopien geprüft. Rohprotokolle stehen lokal unter
+  `build/m6-verification/`. Die beiden Scope-Tests liefen zusätzlich
+  im DMR-only-Build ohne M17.
+- Je ein rund 60 s langer Linux-Offscreen-Replay pro Protokoll und
+  Konfiguration lief in Echtzeit. Der Channel-Worker lag bei aktivem
+  Oszilloskop bei 4,87 % für DMR/Wide und 2,17 % für M17/Narrow.
+  Die Stichprobe mit deaktiviertem Tab lag jeweils unter M5. Für
+  eine genaue Schätzung der Mehrlast fehlen Wiederholungen.
+- Der Benutzer hat den Live-Lauf und die Desktop-Sichtprüfung erfolgreich
+  abgeschlossen. Für die Sichtprüfung diente das synthetische 100-Hz-Rechteck.
+- Der praktische T7F-Abgleich mit einem bekannten Rechtecksignal bleibt
+  ein separater Hardwaretest. Die macOS-Prüfung steht ebenfalls aus.

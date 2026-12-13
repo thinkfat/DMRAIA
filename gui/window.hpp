@@ -2,6 +2,7 @@
 #include "audio.hpp"
 #include "cohort_details.hpp"
 #include "fm_details.hpp"
+#include "fm_scope_panel.hpp"
 #include "config_dialog.hpp"
 #include "level_details.hpp"
 #include "messages.hpp"
@@ -34,6 +35,7 @@
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -76,6 +78,8 @@ class Window : public QWidget {
     std::unique_ptr<LevelDetails> level_details;
     std::unique_ptr<CohortDetails> cohort_details;
     std::unique_ptr<FmDetails> fm_details;
+    FmScopePanel* fm_scope = nullptr;
+    QTabWidget* analysis_tabs = nullptr;
     QComboBox* source = new QComboBox;
     QComboBox* slot = new QComboBox;
     QLineEdit* path = new QLineEdit;
@@ -869,14 +873,7 @@ class Window : public QWidget {
             cohort_details->activateWindow();
         })->setObjectName("showCohortDetails");
         view->addAction(tr("FM measurements…"), this, [this] {
-            if (!fm_details) {
-                fm_details = std::make_unique<FmDetails>(
-                    session, settings, [this] { display(); }, this);
-            }
-            fm_details->set_wide_available(!channel_file());
-            fm_details->show();
-            fm_details->raise();
-            fm_details->activateWindow();
+            show_fm_input();
         })->setObjectName("showFmDetails");
         auto* waterfall_3d = view->addAction(tr("3D Waterfall"));
         waterfall_3d->setCheckable(true);
@@ -1095,6 +1092,23 @@ class Window : public QWidget {
         measurement_values[elapsed]->setObjectName("elapsedTime");
         return panel;
     }
+    void ensure_fm_details()
+    {
+        if (!fm_details) {
+            fm_details = std::make_unique<FmDetails>(
+                session, settings, [this] { display(); }, this);
+        }
+        fm_details->set_wide_available(!channel_file());
+    }
+
+    void show_fm_input()
+    {
+        ensure_fm_details();
+        fm_details->show();
+        fm_details->raise();
+        fm_details->activateWindow();
+    }
+
     void display_measurements(const dmr::DisplayFrame* frame)
     {
         std::array<QString, measurement_count> values;
@@ -1172,6 +1186,10 @@ class Window : public QWidget {
     }
     void display()
     {
+        const auto title = m17_mode() ? tr("M17 Analysis") : tr("DMR Analysis");
+        if (analysis_tabs->tabText(0) != title) {
+            analysis_tabs->setTabText(0, title);
+        }
         auto f = session.snapshot();
         if (f && bool(f->m17) != m17_mode()) {
             f.reset();
@@ -1184,10 +1202,13 @@ class Window : public QWidget {
         if (cohort_details) {
             cohort_details->update_reading(f.get(), cohort);
         }
-        if (fm_details && fm_details->isVisible()) {
+        if (fm_details && (fm_details->isVisible() || fm_scope->is_active())) {
             fm_details->set_wide_available(!channel_file());
-            fm_details->update_reading(f.get(), session.fm_request.load());
+            if (fm_details->isVisible()) {
+                fm_details->update_reading(f.get(), session.fm_request.load());
+            }
         }
+        fm_scope->update_reading(f.get());
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
         state->setText(session_message(session.state()));
@@ -1365,7 +1386,24 @@ public:
         auto* outer = new QVBoxLayout(this);
         auto* layout = new QHBoxLayout;
         outer->addLayout(layout);
-        layout->addWidget(plots, 2);
+        auto* views = new QTabWidget;
+        analysis_tabs = views;
+        views->setObjectName("analysisTabs");
+        fm_scope = new FmScopePanel(session, settings, [this] { show_fm_input(); });
+        views->addTab(plots, tr("DMR Analysis"));
+        views->addTab(fm_scope, tr("FM Analysis"));
+        connect(views, &QTabWidget::currentChanged, this, [this, views] {
+            const bool active = views->currentWidget() == fm_scope;
+            fm_scope->set_active(active);
+            if (active) {
+                ensure_fm_details();
+            }
+            if (fm_details) {
+                fm_details->set_scope_active(active);
+            }
+            display();
+        });
+        layout->addWidget(views, 2);
         auto* panel = new QWidget;
         auto* column = new QVBoxLayout(panel);
         auto* scroll = new QScrollArea;

@@ -2,6 +2,7 @@
 #include "cohort.hpp"
 #include "decoder.h"
 #include "fm_measurement.hpp"
+#include "fm_scope.hpp"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
 #include "m17_receiver.hpp"
@@ -89,6 +90,9 @@ struct DisplayFrame {
     uint64_t level_request = 0;
     std::optional<FmReading> fm;
     uint64_t fm_request = 0;
+    uint64_t scope_request = 0;
+    FmSettings scope_input;
+    std::shared_ptr<const FmScopeView> scope;
     uint64_t cohort_request = 0;
     std::optional<CohortReading> cohort;
     std::vector<uint32_t> cohort_eye_pixels;
@@ -140,6 +144,8 @@ public:
     std::atomic<uint64_t> level_request{0};
     std::atomic<uint64_t> fm_request{0};
     void request_fm(std::optional<FmSettings> settings);
+    std::atomic<uint64_t> scope_request{0};
+    void request_scope(std::optional<FmScopeConfig> config);
     static constexpr uint64_t cohort_enabled = 1u << 11;
     std::atomic<uint64_t> cohort_request{0};
     void request_cohort(CohortSelection selected, bool enabled)
@@ -194,6 +200,7 @@ private:
     std::atomic<bool> active{false};
     std::atomic<Protocol> active_protocol{Protocol::dmr};
     std::mutex mx;
+    std::optional<FmScopeConfig> scope_config;
     std::deque<int16_t> audio;
     int queued_slot = 2;
     std::shared_ptr<const DisplayFrame> frame;

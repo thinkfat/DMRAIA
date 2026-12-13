@@ -460,6 +460,18 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>DMR Analysis</source>
+            <translation>DMR-Analyse</translation>
+        </message>
+        <message>
+            <source>M17 Analysis</source>
+            <translation>M17-Analyse</translation>
+        </message>
+        <message>
+            <source>FM Analysis</source>
+            <translation>FM-Analyse</translation>
+        </message>
+        <message>
             <source>Start capture</source>
             <translation>Mitschnitt starten</translation>
         </message>
@@ -1172,6 +1184,228 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>Measuring FM. The source RF bandwidth is unknown.</source>
             <translation>FM-Messung läuft. Die HF-Bandbreite der Quelle ist unbekannt.</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmScopePlot</name>
+        <message>
+            <source>%1 Hz</source>
+            <translation>%1 Hz</translation>
+        </message>
+        <message>
+            <source>%1 s</source>
+            <translation>%1 s</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmScopePanel</name>
+        <message>
+            <source>Reconstruction</source>
+            <translation>Rekonstruktion</translation>
+        </message>
+        <message>
+            <source>Linear</source>
+            <translation>Linear</translation>
+        </message>
+        <message>
+            <source>Sinc</source>
+            <translation>Sinc</translation>
+        </message>
+        <message>
+            <source>%1 µs/div</source>
+            <translation>%1 µs/Teilung</translation>
+        </message>
+        <message>
+            <source>%1 ms/div</source>
+            <translation>%1 ms/Teilung</translation>
+        </message>
+        <message>
+            <source>1 s/div</source>
+            <translation>1 s/Teilung</translation>
+        </message>
+        <message>
+            <source>Timebase</source>
+            <translation>Zeitbasis</translation>
+        </message>
+        <message>
+            <source>Vertical scale (Hz/div)</source>
+            <translation>Vertikalskala (Hz/Teilung)</translation>
+        </message>
+        <message>
+            <source>Offset reference</source>
+            <translation>Offset-Referenz</translation>
+        </message>
+        <message>
+            <source>Auto</source>
+            <translation>Automatisch</translation>
+        </message>
+        <message>
+            <source>Manual</source>
+            <translation>Manuell</translation>
+        </message>
+        <message>
+            <source>Manual offset (Hz)</source>
+            <translation>Manueller Offset (Hz)</translation>
+        </message>
+        <message>
+            <source>Coupling</source>
+            <translation>Kopplung</translation>
+        </message>
+        <message>
+            <source>DC</source>
+            <translation>DC</translation>
+        </message>
+        <message>
+            <source>AC</source>
+            <translation>AC</translation>
+        </message>
+        <message>
+            <source>FM input…</source>
+            <translation>FM-Eingang…</translation>
+        </message>
+        <message>
+            <source>Trigger</source>
+            <translation>Trigger</translation>
+        </message>
+        <message>
+            <source>Free Run</source>
+            <translation>Freilauf</translation>
+        </message>
+        <message>
+            <source>Rising</source>
+            <translation>Steigende Flanke</translation>
+        </message>
+        <message>
+            <source>Falling</source>
+            <translation>Fallende Flanke</translation>
+        </message>
+        <message>
+            <source>Capture</source>
+            <translation>Erfassung</translation>
+        </message>
+        <message>
+            <source>Continuous</source>
+            <translation>Kontinuierlich</translation>
+        </message>
+        <message>
+            <source>Normal</source>
+            <translation>Normal</translation>
+        </message>
+        <message>
+            <source>Single</source>
+            <translation>Einzelaufnahme</translation>
+        </message>
+        <message>
+            <source>Threshold (Hz)</source>
+            <translation>Schwelle (Hz)</translation>
+        </message>
+        <message>
+            <source>Threshold is relative to the channel center in both coupling modes.</source>
+            <translation>Die Schwelle bezieht sich bei beiden Kopplungsarten auf die Kanalmitte.</translation>
+        </message>
+        <message>
+            <source>Hysteresis (Hz)</source>
+            <translation>Hysterese (Hz)</translation>
+        </message>
+        <message>
+            <source>Pretrigger (%)</source>
+            <translation>Vortrigger (%)</translation>
+        </message>
+        <message>
+            <source>Holdoff (ms)</source>
+            <translation>Triggersperrzeit (ms)</translation>
+        </message>
+        <message>
+            <source>Trigger averages</source>
+            <translation>Anzahl der Trigger-Mittelungen</translation>
+        </message>
+        <message>
+            <source>Arm / Reset</source>
+            <translation>Bereit / Zurücksetzen</translation>
+        </message>
+        <message>
+            <source>Reference (Hz)</source>
+            <translation>Referenz (Hz)</translation>
+        </message>
+        <message>
+            <source>Peak deviation + / − (Hz)</source>
+            <translation>Spitzenhub + / − (Hz)</translation>
+        </message>
+        <message>
+            <source>Peak-to-peak (Hz)</source>
+            <translation>Spitze-Spitze (Hz)</translation>
+        </message>
+        <message>
+            <source>AC RMS (Hz)</source>
+            <translation>AC-Effektivwert (Hz)</translation>
+        </message>
+        <message>
+            <source>DC mean (Hz)</source>
+            <translation>DC-Mittelwert (Hz)</translation>
+        </message>
+        <message>
+            <source>Frequency (Hz)</source>
+            <translation>Frequenz (Hz)</translation>
+        </message>
+        <message>
+            <source>High / low plateau (Hz)</source>
+            <translation>Oberes / unteres Plateau (Hz)</translation>
+        </message>
+        <message>
+            <source>Rise / fall (µs)</source>
+            <translation>Anstieg / Abfall (µs)</translation>
+        </message>
+        <message>
+            <source>Overshoot / undershoot (%)</source>
+            <translation>Über- / Unterschwingen (%)</translation>
+        </message>
+        <message>
+            <source>Settle high / low (µs)</source>
+            <translation>Einschwingen oben / unten (µs)</translation>
+        </message>
+        <message>
+            <source>High / low slope (Hz/s)</source>
+            <translation>Plateausteigung oben / unten (Hz/s)</translation>
+        </message>
+        <message>
+            <source>High / low droop (Hz)</source>
+            <translation>Plateaudrift oben / unten (Hz)</translation>
+        </message>
+        <message>
+            <source>Waiting for trigger or complete trace.</source>
+            <translation>Warte auf Trigger oder vollständige Kurve.</translation>
+        </message>
+        <message>
+            <source>Waiting for a complete in-gate trace.</source>
+            <translation>Warte auf eine vollständige Kurve oberhalb der Pegelschwelle.</translation>
+        </message>
+        <message>
+            <source>Single trace held.</source>
+            <translation>Einzelaufnahme wird gehalten.</translation>
+        </message>
+        <message>
+            <source>Triggered · %1 trace(s) averaged</source>
+            <translation>Getriggert · Anzahl gemittelter Kurven: %1</translation>
+        </message>
+        <message>
+            <source>Free-running trace.</source>
+            <translation>Freilaufende Anzeige.</translation>
+        </message>
+        <message>
+            <source>Below FM gate or settling. Showing the last complete trace.</source>
+            <translation>Unter der FM-Pegelschwelle oder im Einschwingen. Zeige die letzte vollständige Kurve.</translation>
+        </message>
+        <message>
+            <source>Requested or measured FM exceeds the usable bandwidth.</source>
+            <translation>Die geforderte oder gemessene FM überschreitet die nutzbare Bandbreite.</translation>
+        </message>
+        <message>
+            <source>The source RF bandwidth is unknown.</source>
+            <translation>Die HF-Bandbreite der Quelle ist unbekannt.</translation>
+        </message>
+        <message>
+            <source>%1 / %2</source>
+            <translation>%1 / %2</translation>
         </message>
     </context>
 </TS>

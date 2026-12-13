@@ -103,11 +103,16 @@ GitHub Release. The app uses an ad-hoc signature for these builds.
 
 ## IQ inputs and CLI replay
 
-For FM measurements independent of protocol sync, open **View → FM
-measurements…** in the GUI or use `dmr_replay --fm-analysis DIR` with an IQ
-file. Narrow takes the discriminator output before the decoder pulse
-filter. Wide uses the existing wide IQ branch when available.
-[FM controls, bandwidth limits and export examples](docs/modulation-analysis-m5.md)
+For FM measurements independent of protocol sync, open **FM Analysis**.
+It displays the discriminator trace with adjustable timebase, edge trigger
+and deviation and square-wave readouts. Use **FM input…** to select Narrow
+or Wide, set the power gate and review the usable bandwidth. Narrow takes
+the discriminator output before the decoder pulse filter. Wide uses the
+existing wide IQ branch when available. **View → FM measurements…**
+shows the mean offset and RMS deviation. Use `dmr_replay --fm-analysis DIR`
+to export FM samples and their valid intervals.
+[Oscilloscope controls and measurement definitions](docs/modulation-analysis-m6.md) ·
+[FM path, bandwidth limits and examples](docs/modulation-analysis-m5.md)
 
 ### Generate synthetic M17 test IQ
 

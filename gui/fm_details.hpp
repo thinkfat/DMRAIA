@@ -66,6 +66,21 @@ public:
         update_reading(nullptr, 0);
     }
 
+    void set_scope_active(bool active)
+    {
+        if (scope_active == active) {
+            return;
+        }
+        scope_active = active;
+        if (!isVisible()) {
+            if (active) {
+                restart();
+            } else {
+                session.request_fm(std::nullopt);
+            }
+        }
+    }
+
     void set_wide_available(bool available)
     {
         auto* model = static_cast<QStandardItemModel*>(path->model());
@@ -73,9 +88,10 @@ public:
             return;
         }
         model->item(1)->setEnabled(available);
-        if (!available && path->currentIndex()) {
+        const auto choice = available && settings.value("gui/fm_wide", false).toBool();
+        if (path->currentIndex() != choice) {
             const QSignalBlocker blocker(path);
-            path->setCurrentIndex(0);
+            path->setCurrentIndex(choice);
             restart();
         }
     }
@@ -123,12 +139,16 @@ protected:
     void showEvent(QShowEvent* event) override
     {
         QDialog::showEvent(event);
-        restart();
+        if (!scope_active) {
+            restart();
+        }
     }
 
     void hideEvent(QHideEvent* event) override
     {
-        session.request_fm(std::nullopt);
+        if (!scope_active) {
+            session.request_fm(std::nullopt);
+        }
         QDialog::hideEvent(event);
         on_change();
     }
@@ -137,6 +157,7 @@ private:
     dmr::Session& session;
     QSettings& settings;
     std::function<void()> on_change;
+    bool scope_active = false;
     QComboBox* path = new QComboBox;
     QSpinBox* peak = new QSpinBox;
     QSpinBox* modulation = new QSpinBox;
@@ -163,7 +184,7 @@ private:
 
     void restart()
     {
-        if (isVisible()) {
+        if (isVisible() || scope_active) {
             session.request_fm(dmr::FmSettings{
                 path->currentIndex() ? dmr::FmPath::wide : dmr::FmPath::narrow,
                 peak->value(), modulation->value(), gate->value()});

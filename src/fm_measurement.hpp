@@ -27,6 +27,15 @@ FmBandwidth fm_bandwidth(FmPath path, int input_rate,
                          std::optional<int> ddc_bandwidth,
                          std::optional<int> supplied_bandwidth = {});
 
+struct FmBandwidthCheck {
+    double required_half_range_hz;
+    bool limited;
+};
+
+FmBandwidthCheck check_fm_bandwidth(const FmSettings& settings,
+                                    const FmBandwidth& bandwidth,
+                                    double mean, double low, double high);
+
 struct FmSample {
     float hz;
     uint64_t segment; // Zero means outside a valid signal-energy interval.

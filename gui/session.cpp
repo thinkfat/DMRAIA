@@ -109,6 +109,7 @@ struct PlotJob {
     int deviation_hz;
     std::vector<Spectrum::Row> waterfall;
     std::vector<CohortTrace> cohort_traces;
+    std::shared_ptr<const FmTrace> scope_trace;
 };
 
 void color_eye(const std::vector<unsigned>& density, std::vector<uint32_t>& pixels)
@@ -171,6 +172,7 @@ class PlotWorker {
     void loop()
     {
         name_current_thread("dmr-plots");
+        std::shared_ptr<const FmScopeView> scope;
         try {
             for (;;) {
                 std::unique_ptr<PlotJob> job;
@@ -185,6 +187,12 @@ class PlotWorker {
                     job.swap(pending);
                 }
                 prepare(*job);
+                if (!job->scope_trace) {
+                    scope.reset();
+                } else if (!scope || scope->trace != job->scope_trace) {
+                    scope = prepare_fm_scope(std::move(job->scope_trace));
+                }
+                job->frame->scope = scope;
                 deliver(std::move(job->frame));
             }
         } catch (...) {
@@ -235,6 +243,13 @@ public:
     }
 };
 }
+void Session::request_scope(std::optional<FmScopeConfig> config)
+{
+    std::lock_guard<std::mutex> lock(mx);
+    scope_config = config;
+    ++scope_request;
+}
+
 void Session::request_fm(std::optional<FmSettings> settings)
 {
     const auto epoch = (fm_request.load() >> fm_epoch_shift) + 1;
@@ -881,6 +896,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
     ChannelFrontend frontend(filter, channel_rate);
     uint64_t fm_seen = 0;
     std::optional<FmBranch> fm;
+    uint64_t scope_seen = 0;
+    std::optional<FmScope> scope;
     ChannelBlock block;
     Spectrum spec(raw, -75, p.scale.noise_floor, true, p.scale.spectrum);
     IQResampler rc;
@@ -926,7 +943,8 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             frontend.set_receive_filter(filter);
         }
         const auto request = fm_request.load();
-        if (request != fm_seen || in.reset_level_window) {
+        const bool fm_changed = request != fm_seen || in.reset_level_window;
+        if (fm_changed) {
             fm_seen = request;
             const auto settings = unpack_fm(request);
             if ((request & fm_enabled) && (settings.path == FmPath::narrow || raw)) {
@@ -937,10 +955,29 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 fm.reset();
             }
         }
+        if (scope_request.load() != scope_seen || fm_changed) {
+            std::optional<FmScopeConfig> requested;
+            {
+                std::lock_guard<std::mutex> lock(mx);
+                scope_seen = scope_request.load();
+                requested = scope_config;
+            }
+            if (fm && requested) {
+                fm->measurement.discard();
+                scope.emplace(*requested);
+            } else {
+                scope.reset();
+            }
+        }
         frontend.process(in.channel.data(), count, block, fm ? fm->narrow_power() : nullptr);
         if (fm) {
             const auto input = fm->input(block, in.wide.data(), count);
             fm->measurement.push(input.hz.data(), input.power.data(), input.hz.size());
+            if (scope) {
+                fm->measurement.drain([&](const FmSample& sample, uint64_t index) {
+                    scope->push(sample, index);
+                });
+            }
         }
         samples += block.hz.size();
         const auto new_readings = spec.active / 2 - previous_readings;
@@ -970,6 +1007,11 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
             auto& f = *job->frame;
             f.samples = samples;
             f.fm_request = request;
+            f.scope_request = scope_seen;
+            if (scope) {
+                job->scope_trace = scope->snapshot();
+                f.scope_input = unpack_fm(request);
+            }
             if (fm) {
                 f.fm = fm->measurement.reading();
                 fm->measurement.discard();
