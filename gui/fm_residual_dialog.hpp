@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fm_residual_io.hpp"
+#include "fm_transfer_dialog.hpp"
 
 #include <QCloseEvent>
 #include <QComboBox>
@@ -199,7 +200,8 @@ class FmResidualDialog : public QDialog {
     Q_DECLARE_TR_FUNCTIONS(FmResidualDialog)
 
 public:
-    explicit FmResidualDialog(QWidget* parent) : QDialog(parent)
+    FmResidualDialog(QSettings& preferences, QWidget* parent)
+        : QDialog(parent), settings(preferences)
     {
         setWindowTitle(tr("FM reference and residual"));
         setObjectName("fmResidualDialog");
@@ -216,7 +218,8 @@ public:
         run->setObjectName("fmResidualAnalyze");
         cancel_button->setObjectName("fmResidualCancel");
         run->setAutoDefault(false);
-        for (auto* button : {run, cancel_button, export_button}) {
+        transfer_button->setObjectName("fmResidualTransfer");
+        for (auto* button : {run, cancel_button, export_button, transfer_button}) {
             controls->addWidget(button);
         }
         layout->addWidget(plot, 1);
@@ -246,6 +249,15 @@ public:
             status->setText(tr("Cancelling…"));
         });
         connect(export_button, &QPushButton::clicked, this, &FmResidualDialog::export_data);
+        connect(transfer_button, &QPushButton::clicked, this, [this] {
+            if (!transfer_dialog) {
+                transfer_dialog = std::make_unique<FmTransferDialog>(settings, this);
+            }
+            transfer_dialog->use(analysis);
+            transfer_dialog->show();
+            transfer_dialog->raise();
+            transfer_dialog->activateWindow();
+        });
         connect(position, &QSlider::valueChanged, this, &FmResidualDialog::redraw);
         connect(span, &QComboBox::currentIndexChanged, this, &FmResidualDialog::redraw);
         connect(comparison, &QComboBox::currentIndexChanged, this, &FmResidualDialog::redraw);
@@ -279,12 +291,7 @@ protected:
     }
 
 private:
-    struct Analysis {
-        std::filesystem::path iq;
-        std::filesystem::path reference;
-        dmr::FmReferenceInput input;
-        std::shared_ptr<const dmr::FmResidualResult> result;
-    };
+    using Analysis = FmTransferCapture;
 
     static std::filesystem::path filename(const QString& name)
     {
@@ -365,8 +372,10 @@ private:
                 if (r.nominal && r.modeled) {
                     position->setValue(int(std::find_if(r.samples.begin(), r.samples.end(),
                         [](const auto& s) { return s.comparison_valid; }) - r.samples.begin()));
-                    status->setText(tr("%1 valid samples · grey areas are excluded")
-                                        .arg(locale().toString(qulonglong(r.valid))));
+                    const auto valid = tr("%1 valid samples · grey areas are excluded")
+                                           .arg(locale().toString(qulonglong(r.valid)));
+                    status->setText(analysis->input.symbol_source == dmr::FmReferenceSource::receiver_decisions
+                        ? tr("Receiver decisions · %1").arg(valid) : valid);
                 } else {
                     status->setText(tr("No reliable alignment. Check symbol timing and valid signal intervals."));
                 }
@@ -418,8 +427,11 @@ private:
         run->setEnabled(!busy && !iq->text().isEmpty() && !reference->text().isEmpty());
         cancel_button->setEnabled(busy);
         export_button->setEnabled(!busy && bool(analysis));
+        transfer_button->setEnabled(!busy && analysis && analysis->result->valid > 0);
     }
 
+    QSettings& settings;
+    std::unique_ptr<FmTransferDialog> transfer_dialog;
     std::future<std::shared_ptr<const Analysis>> job;
     std::shared_ptr<std::atomic<bool>> cancel;
     std::shared_ptr<const Analysis> analysis;
@@ -430,6 +442,7 @@ private:
     QPushButton* run = new QPushButton(tr("Analyze IQ"));
     QPushButton* cancel_button = new QPushButton(tr("Cancel"));
     QPushButton* export_button = new QPushButton(tr("Export…"));
+    QPushButton* transfer_button = new QPushButton(tr("Transfer characteristic…"));
     QComboBox* comparison = new QComboBox;
     QComboBox* span = new QComboBox;
     QSlider* position = new QSlider(Qt::Horizontal);

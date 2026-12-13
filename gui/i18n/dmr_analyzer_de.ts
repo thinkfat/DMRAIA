@@ -1890,6 +1890,14 @@ Keine zuverlässige Grundfrequenz im Messbereich.</translation>
     <context>
         <name>FmResidualDialog</name>
         <message>
+            <source>Receiver decisions · %1</source>
+            <translation>Empfängerentscheidungen · %1</translation>
+        </message>
+        <message>
+            <source>Transfer characteristic…</source>
+            <translation>Übertragungskennlinie…</translation>
+        </message>
+        <message>
             <source>FM reference and residual</source>
             <translation>FM-Referenz und Residuum</translation>
         </message>
@@ -1992,6 +2000,261 @@ Gewählter Fit · Verzögerung %1 Samples · Offset %2 Hz · Verstärkung %3 · 
         <message>
             <source>Export…</source>
             <translation>Exportieren…</translation>
+        </message>
+    </context>
+    <context>
+        <name>TransferStaticPlot</name>
+        <message>
+            <source>No valid samples for this direction.</source>
+            <translation>Für diese Flankenrichtung liegen keine gültigen Samples vor.</translation>
+        </message>
+        <message>
+            <source>Measured deviation (Hz)</source>
+            <translation>Gemessener Hub (Hz)</translation>
+        </message>
+        <message>
+            <source>Reference deviation (Hz)</source>
+            <translation>Referenzhub (Hz)</translation>
+        </message>
+        <message>
+            <source>Bin mean and 5–95% quantiles</source>
+            <translation>Klassenmittel und 5–95-%-Quantile</translation>
+        </message>
+    </context>
+    <context>
+        <name>TransferDynamicPlot</name>
+        <message>
+            <source>Run the transfer analysis first.</source>
+            <translation>Starte zuerst die Übertragungsanalyse.</translation>
+        </message>
+        <message>
+            <source>%1 kHz</source>
+            <translation>%1 kHz</translation>
+        </message>
+        <message>
+            <source>Magnitude (dB)</source>
+            <translation>Betrag (dB)</translation>
+        </message>
+        <message>
+            <source>Phase (°)</source>
+            <translation>Phase (°)</translation>
+        </message>
+        <message>
+            <source>Group delay (µs)</source>
+            <translation>Gruppenlaufzeit (µs)</translation>
+        </message>
+        <message>
+            <source>Coherence</source>
+            <translation>Kohärenz</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmTransferDialog</name>
+        <message>
+            <source> · Receiver decisions</source>
+            <translation> · Empfängerentscheidungen</translation>
+        </message>
+        <message>
+            <source>FM transfer characteristic</source>
+            <translation>FM-Übertragungskennlinie</translation>
+        </message>
+        <message>
+            <source>Receiver model</source>
+            <translation>Empfangsmodell</translation>
+        </message>
+        <message>
+            <source>Nominal</source>
+            <translation>Nominal</translation>
+        </message>
+        <message>
+            <source>Reference</source>
+            <translation>Referenz</translation>
+        </message>
+        <message>
+            <source>Static bin count</source>
+            <translation>Anzahl der Hubklassen</translation>
+        </message>
+        <message>
+            <source>Welch FFT length</source>
+            <translation>Welch-FFT-Länge</translation>
+        </message>
+        <message>
+            <source>Minimum coherence</source>
+            <translation>Minimale Kohärenz</translation>
+        </message>
+        <message>
+            <source>All samples</source>
+            <translation>Alle Samples</translation>
+        </message>
+        <message>
+            <source>Rising edges</source>
+            <translation>Steigende Flanken</translation>
+        </message>
+        <message>
+            <source>Falling edges</source>
+            <translation>Fallende Flanken</translation>
+        </message>
+        <message>
+            <source>Reference range (Hz)</source>
+            <translation>Referenzbereich (Hz)</translation>
+        </message>
+        <message>
+            <source>Count</source>
+            <translation>Anzahl</translation>
+        </message>
+        <message>
+            <source>Mean (Hz)</source>
+            <translation>Mittelwert (Hz)</translation>
+        </message>
+        <message>
+            <source>Std. dev. (Hz)</source>
+            <translation>Standardabweichung (Hz)</translation>
+        </message>
+        <message>
+            <source>P05 (Hz)</source>
+            <translation>P05 (Hz)</translation>
+        </message>
+        <message>
+            <source>Median (Hz)</source>
+            <translation>Median (Hz)</translation>
+        </message>
+        <message>
+            <source>P95 (Hz)</source>
+            <translation>P95 (Hz)</translation>
+        </message>
+        <message>
+            <source>Static characteristic</source>
+            <translation>Statische Kennlinie</translation>
+        </message>
+        <message>
+            <source>%1 kHz</source>
+            <translation>%1 kHz</translation>
+        </message>
+        <message>
+            <source>Frequency range</source>
+            <translation>Frequenzbereich</translation>
+        </message>
+        <message>
+            <source>Frequency (Hz)</source>
+            <translation>Frequenz (Hz)</translation>
+        </message>
+        <message>
+            <source>Reference PSD (Hz²/Hz)</source>
+            <translation>Referenz-Leistungsdichte (Hz²/Hz)</translation>
+        </message>
+        <message>
+            <source>Magnitude (dB)</source>
+            <translation>Betrag (dB)</translation>
+        </message>
+        <message>
+            <source>Phase (°)</source>
+            <translation>Phase (°)</translation>
+        </message>
+        <message>
+            <source>Group delay (µs)</source>
+            <translation>Gruppenlaufzeit (µs)</translation>
+        </message>
+        <message>
+            <source>Coherence</source>
+            <translation>Kohärenz</translation>
+        </message>
+        <message>
+            <source>Quality</source>
+            <translation>Qualität</translation>
+        </message>
+        <message>
+            <source>Dynamic response</source>
+            <translation>Dynamische Übertragungsfunktion</translation>
+        </message>
+        <message>
+            <source>Cancelling…</source>
+            <translation>Wird abgebrochen…</translation>
+        </message>
+        <message>
+            <source>Source %1</source>
+            <translation>Quelle %1</translation>
+        </message>
+        <message>
+            <source>Valid</source>
+            <translation>Gültig</translation>
+        </message>
+        <message>
+            <source>DC omitted</source>
+            <translation>Gleichanteil ausgelassen</translation>
+        </message>
+        <message>
+            <source>Too few windows</source>
+            <translation>Zu wenige Fenster</translation>
+        </message>
+        <message>
+            <source>Weak reference</source>
+            <translation>Schwache Referenz</translation>
+        </message>
+        <message>
+            <source>Low coherence</source>
+            <translation>Geringe Kohärenz</translation>
+        </message>
+        <message>
+            <source>Fit unavailable</source>
+            <translation>Fit nicht verfügbar</translation>
+        </message>
+        <message>
+            <source>Offset %1 Hz, gain %2, quadratic %3 /Hz · fit %4 Hz RMS · validation %5 Hz RMS · %6 validation samples unsupported</source>
+            <translation>Offset %1 Hz, Verstärkung %2, quadratisch %3 /Hz · Fit %4 Hz effektiv · Validierung %5 Hz effektiv · %6 Validierungssamples ohne Fit-Abdeckung</translation>
+        </message>
+        <message>
+            <source>All-sample linear fit · %1
+All-sample quadratic fit · %2</source>
+            <translation>Linearer Fit aller Samples · %1
+Quadratischer Fit aller Samples · %2</translation>
+        </message>
+        <message>
+            <source>%1 … %2</source>
+            <translation>%1 … %2</translation>
+        </message>
+        <message>
+            <source>%1 Welch windows · %2 / %3 usable bins in view · removed alignment delay %4 samples</source>
+            <translation>%1 Welch-Fenster · %2 / %3 nutzbare Bins im Ausschnitt · entfernte Laufzeit %4 Samples</translation>
+        </message>
+        <message>
+            <source>Estimating the FM transfer characteristic…</source>
+            <translation>FM-Übertragungskennlinie wird geschätzt…</translation>
+        </message>
+        <message>
+            <source>Export FM transfer</source>
+            <translation>FM-Übertragungsanalyse exportieren</translation>
+        </message>
+        <message>
+            <source>Exporting FM transfer…</source>
+            <translation>FM-Übertragungsanalyse wird exportiert…</translation>
+        </message>
+        <message>
+            <source>Cancelled.</source>
+            <translation>Abgebrochen.</translation>
+        </message>
+        <message>
+            <source>%1 valid samples · dynamic response is the best linear approximation</source>
+            <translation>%1 gültige Samples · dynamische Übertragungsfunktion als beste lineare Approximation</translation>
+        </message>
+        <message>
+            <source>FM transfer exported.</source>
+            <translation>FM-Übertragungsanalyse exportiert.</translation>
+        </message>
+        <message>
+            <source>Analyze transfer</source>
+            <translation>Übertragung analysieren</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Exportieren…</translation>
+        </message>
+        <message>
+            <source>Settings changed. Analyze transfer to apply them.</source>
+            <translation>Einstellungen geändert. Starte die Übertragungsanalyse erneut, um sie anzuwenden.</translation>
         </message>
     </context>
 </TS>

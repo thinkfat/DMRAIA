@@ -126,11 +126,13 @@ def check(cli, root):
 
     iq, manifest = fixture(root / "unknown", "dmr")
     manifest.write_text(manifest.read_text().split("symbol_index,level")[0] +
-                        "symbol_index,level\n0,?\n", encoding="utf-8")
+                        "# symbol_source=receiver_decisions\nsymbol_index,level\n0,?\n",
+                        encoding="utf-8")
     out = root / "unknown-result"
     subprocess.run([cli, "--reference-residual", str(iq), str(manifest), str(out)], check=True)
     result = json.loads((out / "metadata.json").read_text())
     assert result["valid_sample_count"] == 0 and result["rx_model_fit"] is None
+    assert result["reference_source"] == "receiver_decisions"
 
 
 if __name__ == "__main__":

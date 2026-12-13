@@ -487,6 +487,90 @@ static bool fm_reference_replay(QApplication& app, const QString& file, const QS
     return measured && fitted && residual;
 }
 
+static bool fm_transfer_replay(QApplication& app, const QString& file, const QString& symbols)
+{
+    Window window(QString{});
+    window.show();
+    auto* action = window.findChild<QAction*>("showFmResidual");
+    if (!action) {
+        return false;
+    }
+    action->trigger();
+    auto* iq = window.findChild<QLineEdit*>("fmResidualIq");
+    auto* reference = window.findChild<QLineEdit*>("fmResidualReference");
+    auto* align = window.findChild<QPushButton*>("fmResidualAnalyze");
+    auto* transfer = window.findChild<QPushButton*>("fmResidualTransfer");
+    if (!iq || !reference || !align || !transfer || transfer->isEnabled()) {
+        return false;
+    }
+    iq->setText(file);
+    reference->setText(symbols);
+    align->click();
+    const auto wait_for = [&](const auto& ready) {
+        QElapsedTimer timer;
+        timer.start();
+        do {
+            app.processEvents();
+            if (ready()) {
+                return true;
+            }
+            QThread::msleep(5);
+        } while (timer.elapsed() < 5000);
+        return false;
+    };
+    if (!wait_for([&] { return transfer->isEnabled(); })) {
+        return false;
+    }
+    transfer->click();
+    auto* dialog = window.findChild<QDialog*>("fmTransferDialog");
+    auto* stat = window.findChild<QTableWidget*>("fmTransferStaticBins");
+    auto* dynamic = window.findChild<QTableWidget*>("fmTransferFrequencyBins");
+    auto* direction = window.findChild<QComboBox*>("fmTransferDirection");
+    auto* tabs = window.findChild<QTabWidget*>("fmTransferTabs");
+    auto* plot = window.findChild<QWidget*>("fmTransferDynamicPlot");
+    auto* status = window.findChild<QLabel*>("fmTransferStatus");
+    if (!dialog || !stat || !dynamic || !direction || !tabs || !plot || !status ||
+        !wait_for([&] { return stat->rowCount() > 0 && dynamic->rowCount() > 1; })) {
+        return false;
+    }
+    const auto static_count = [&] {
+        int n = 0;
+        for (int i = 0; i < stat->rowCount(); ++i) {
+            n += QLocale().toInt(stat->item(i, 1)->text());
+        }
+        return n;
+    };
+    const auto full = static_count();
+    direction->setCurrentIndex(1);
+    if (static_count() <= 0 || static_count() >= full) {
+        return false;
+    }
+    tabs->setCurrentIndex(1);
+    app.processEvents();
+    bool valid = false, excluded = false;
+    for (int row = 1; row < dynamic->rowCount(); ++row) {
+        const auto quality = dynamic->item(row, 6)->text();
+        const auto magnitude = dynamic->item(row, 2)->text();
+        valid |= quality == "Valid" && magnitude != QStringLiteral("—");
+        excluded |= quality == "Weak reference" && magnitude == QStringLiteral("—");
+    }
+    if (!valid || !excluded) {
+        return false;
+    }
+    const auto image = plot->grab().toImage();
+    bool trace = false;
+    for (int y = 0; y < image.height() && !trace; ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (image.pixelColor(x, y) == QColor("#63e2e8")) {
+                trace = true;
+                break;
+            }
+        }
+    }
+    dialog->close();
+    return trace;
+}
+
 static bool cohort_raster()
 {
     Plots plots(dmr::PlotScale{});
@@ -801,6 +885,10 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 4 && QString::fromLocal8Bit(argv[1]) == "--fm-transfer") {
+        return fm_transfer_replay(app, QString::fromLocal8Bit(argv[2]),
+                                  QString::fromLocal8Bit(argv[3])) ? 0 : fail(__LINE__);
+    }
     if (argc == 4 && QString::fromLocal8Bit(argv[1]) == "--fm-reference") {
         return fm_reference_replay(app, QString::fromLocal8Bit(argv[2]),
                                    QString::fromLocal8Bit(argv[3])) ? 0 : fail(__LINE__);

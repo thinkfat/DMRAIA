@@ -46,6 +46,12 @@ void set_option(FmReferenceInput& in, const std::string& key, const std::string&
             throw std::runtime_error("Expected DMR or M17 reference protocol");
         }
         in.protocol = value == "dmr" ? Protocol::dmr : Protocol::m17;
+    } else if (key == "symbol_source") {
+        if (value != "known_tx_symbols" && value != "receiver_decisions") {
+            throw std::runtime_error("Invalid FM symbol reference source");
+        }
+        in.symbol_source = value == "receiver_decisions" ? FmReferenceSource::receiver_decisions
+                                                         : FmReferenceSource::known_tx_symbols;
     } else if (key == "format") {
         if (value == "raw-cu8") {
             in.format = ReferenceIqFormat::raw_cu8;
@@ -249,7 +255,8 @@ void export_fm_residual(const std::filesystem::path& output,
     json.imbue(std::locale::classic());
     json << std::setprecision(13)
          << "{\"schema_version\":1,\"software_version\":" << json_string(software_version)
-         << ",\"signal_stage\":\"prefilter_fm_hz\",\"reference_source\":\"known_tx_symbols\""
+         << ",\"signal_stage\":\"prefilter_fm_hz\",\"reference_source\":"
+         << json_string(fm_reference_source_name(input.symbol_source))
          << ",\"source\":" << json_string(iq.string())
          << ",\"symbol_file\":" << json_string(reference.string())
          << ",\"protocol\":\"" << (input.protocol == Protocol::m17 ? "m17" : "dmr") << '"'

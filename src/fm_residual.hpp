@@ -20,9 +20,17 @@ struct FmReferenceProfile {
 FmReferenceProfile fm_reference_profile(Protocol protocol);
 
 enum class ReferenceIqFormat { raw_cu8, raw_cf32, channel_cf32 };
+enum class FmReferenceSource { known_tx_symbols, receiver_decisions };
+
+inline const char* fm_reference_source_name(FmReferenceSource source)
+{
+    return source == FmReferenceSource::receiver_decisions ? "receiver_decisions"
+                                                           : "known_tx_symbols";
+}
 
 struct FmReferenceInput {
     Protocol protocol = Protocol::dmr;
+    FmReferenceSource symbol_source = FmReferenceSource::known_tx_symbols;
     ReferenceIqFormat format = ReferenceIqFormat::channel_cf32;
     FmPath path = FmPath::narrow;
     int input_rate = 64000;

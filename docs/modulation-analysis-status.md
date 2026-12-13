@@ -39,7 +39,11 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M9 · Manuelle Desktop-Abnahme | PASS | Der Benutzer hat bestätigt, dass die Kurven zur synthetischen DMR-IQ-Datei und ihrer TX-Symbolreferenz passen. |
 | M9 · Physische Vergleichsmessung | BLOCKED | Eine passende reale IQ-Aufnahme mit gesicherter TX-Symbolfolge fehlt. |
 | M9 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
-| M10 · Statische und dynamische Übertragungsfunktion | TODO | Abhängig von M9. |
+| M10 · Statische und dynamische Übertragungsfunktion | PASS | Basisband-, IQ-, Export- und Qt-Tests für Kennlinie und Welch-Schätzung bestanden. |
+| M10 · Manuelle Desktop-Abnahme | PASS | Der Benutzer hat die erfolgreiche Desktop-Abnahme bestätigt. |
+| M10 · Explorative DB0FDA-Auswertung | PASS | Die ersten 30 s wurden mit extrahierten Empfängerentscheidungen in M9 und M10 verarbeitet. |
+| M10 · DB0FDA-Vergleich mit TX-Referenz | BLOCKED | Eine unabhängige TX-Symbolfolge zur Aufnahme fehlt. |
+| M10 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
 | M11 · Automatisierung, Abschlussvalidierung und Dokumentation | TODO | Abhängig von M1–M10. |
 
 ## Zusätzliche Features
@@ -400,3 +404,44 @@ Die ersten 30 s wurden in M4 ausgewertet.
   mit der synthetischen DMR-IQ-Datei war erfolgreich. Die
   macOS-Prüfung steht aus. Für die reale Vergleichsmessung fehlt eine
   gesicherte TX-Symbolfolge zur Aufnahme.
+
+## M10-Übergabe
+
+- Ausgangspunkt ist `e66da3c` (`M9_handoff`). Aus der M9-Ansicht
+  öffnet **Transfer characteristic…** den Scatterplot mit Hubklassen,
+  Quantilen und getrennter Auswahl steigender und fallender Flanken.
+  Linearer und quadratischer Fit haben getrennte Abschnitte für
+  Anpassung und Validierung. Die Messung verwendet die ausgerichteten
+  Samples vor der affinen M9-Korrektur.
+- Der dynamische Teil nutzt Welch-Spektren mit Hann-Fenster und 50 %
+  Überlappung. Nur gültige zusammenhängende FM-Abschnitte gehen ein.
+  Betrag, Phase und Gruppenlaufzeit sind bei zu schwacher Referenz,
+  geringer Kohärenz oder zu wenigen Fenstern nicht verfügbar. Die
+  entfernte M9-Ausrichtungsverzögerung wird separat angezeigt.
+- Synthetisches Clipping, quadratische Kennlinie und ein bekanntes FIR
+  sind geprüft. Die FIR-Abweichung liegt innerhalb ±0,5 dB und ±5°.
+  Der intakte Wide-IQ-Test ergibt 85 Welch-Fenster, Gain 1,1401 und
+  Offset 325,003 Hz. Beim geclippten Signal ergibt die lineare
+  Validierung 352,7 Hz RMS. `--identify-transfer` exportiert die
+  Kennlinie, Scatterpunkte, Welch-Daten und Fit-Metadaten.
+  [Bedienung, Qualitätskriterien und Prüfschritte](modulation-analysis-m10.md)
+- Der DB0FDA-Replay mit dem M4-Ausschnitt ergibt erneut
+  2.241 qualifizierte Fenster, +557,57 Hz unteres Pegelresiduum und
+  −282,13 Hz Paarmitten-Asymmetrie. Eine Kompression negativer
+  Spitzen bleibt eine Hypothese. Der explorative Lauf mit 139.250
+  Empfängerentscheidungen liefert in jedem der drei 10-s-Abschnitte
+  28 qualifizierte Welch-Bins zwischen 93,75 und 2.625 Hz.
+  Das Narrow-Validierungs-RMS liegt zwischen 294,5 und 326,2 Hz.
+  Dieser Lauf verwendet den Mitschnitt selbst als Quelle der
+  Symbolentscheidungen. Die unabhängige TX-Referenz fehlt weiterhin.
+- CMake Release mit Qt, M17 und DMR-Audioreferenz ergibt 34/34 Tests.
+  GNU Make bestätigt 84 TS2-Bursts und bitidentisches PCM. Die
+  Welch-Tests liefen zusätzlich mit skalarer FFT. Im Vergleich zu M9
+  zeigte der inaktive M10-Pfad in drei Läufen je Protokoll keinen
+  Anstieg der medianen CLI-CPU-Zeit. Die Analyse mit Export für
+  den 2-s-Wide-Raw-Ausschnitt lag bei 0,412 s für DMR und 0,395 s
+  für M17. Protokolle stehen lokal unter `build/m10-verification/`.
+- Der Benutzer hat die manuelle Desktop-Abnahme erfolgreich durchgeführt.
+  Der M4-Vergleich und die Hypothesen sind im M10-Bericht dokumentiert.
+  Die macOS-Prüfung und der zusätzliche Vergleich mit einer unabhängigen
+  TX-Symbolfolge sind separat als offen erfasst.

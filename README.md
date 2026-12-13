@@ -129,6 +129,15 @@ waveform and the digital receiver model. Use
 `dmr_replay --reference-residual IQ SYMBOLS.csv OUT_DIR` to export the
 comparison offline. [Residual analysis and reference format](docs/modulation-analysis-m9.md)
 
+From that comparison, **Transfer characteristic…** shows the static
+FM deviation curve and a coherence-qualified Welch response.
+Use `dmr_replay --identify-transfer IQ SYMBOLS.csv OUT_DIR` for offline
+export. [Transfer analysis and quality criteria](docs/modulation-analysis-m10.md)
+
+For exploratory analysis of Raw DMR IQ, the developer tools can prepare
+a symbol reference from the receiver's hard decisions.
+[Extract and prepare receiver-decision references](docs/dmr-decision-reference.md)
+
 ### Generate synthetic M17 test IQ
 
 The standalone fixture generator takes a speech WAV and produces a synthetic

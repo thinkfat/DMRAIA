@@ -889,7 +889,7 @@ class Window : public QWidget {
         })->setObjectName("showFmDetails");
         view->addAction(tr("FM reference and residual…"), this, [this] {
             if (!fm_residual) {
-                fm_residual = std::make_unique<FmResidualDialog>(this);
+                fm_residual = std::make_unique<FmResidualDialog>(settings, this);
             }
             if (!live()) {
                 fm_residual->offer_recording(path->text());

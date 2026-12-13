@@ -6,10 +6,11 @@ from reception and supports cancellation. Drag the time slider or
 change the visible interval to inspect waveform alignment and masked
 regions. **Export…** writes the measured traces and numerical results.
 
-M9 takes a known TX symbol sequence as its reference. This avoids
-feeding receiver decisions back into a measurement of transmitter
-errors. For an IQ recording whose transmitted symbols are unknown,
-a matched reference still has to be obtained.
+Use a known TX symbol sequence for a measurement of transmitter errors.
+For a diagnostic run, a symbol CSV built from the same receiver's
+decisions can declare `symbol_source=receiver_decisions`. The GUI
+and exports identify this provenance. Such an analysis exercises the
+alignment and comparison, with a reference dependent on the recording.
 
 ## Reference profiles
 
