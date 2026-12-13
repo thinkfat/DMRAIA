@@ -1,6 +1,7 @@
 #include "analyzer.hpp"
 #include "decoder.h"
 #include "fm_export.hpp"
+#include "fm_residual_io.hpp"
 #include "frontend.hpp"
 #include "history_export.hpp"
 #include "iq_capture.hpp"
@@ -1086,11 +1087,25 @@ int main(int argc, char** argv)
                      " [--fm-fft-window rectangular|hann|hamming|blackman|blackman-harris]"
                      " [--fm-fft-averages N] [--fm-fft-dc keep|remove]"
                      " [--fm-fundamental-hz auto|HZ] [--fm-harmonics N]\n";
+        std::cout << "FM reference residual: --reference-residual IQ SYMBOLS.csv OUT_DIR\n";
         return 0;
     }
     try {
         if (argc == 2 && std::string(argv[1]) == "--list-devices") {
             dmr::RtlInput::list();
+        } else if (argc >= 2 && std::string(argv[1]) == "--reference-residual") {
+            if (argc != 5) {
+                throw std::runtime_error("--reference-residual expects IQ, SYMBOLS.csv and OUT_DIR");
+            }
+            const auto input = dmr::read_fm_reference(argv[3]);
+            const auto result = dmr::analyze_fm_reference(argv[2], input);
+            dmr::export_fm_residual(argv[4], argv[2], argv[3], input, result);
+            if (result.modeled) {
+                std::cout << "valid_samples48=" << result.valid
+                          << " rx_model_rms_hz=" << result.modeled->rms_hz << '\n';
+            } else {
+                std::cout << "No reliable FM reference alignment\n";
+            }
         } else {
             replay(parse(argc, argv));
         }

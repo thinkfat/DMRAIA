@@ -123,6 +123,12 @@ response or input-level sweep. Set the external tone and voltage, capture
 settled points, and save the complete sweep as JSON or CSV.
 [Manual sweep and test signals](docs/modulation-analysis-m8.md)
 
+For IQ recordings with a known TX symbol sequence, **View → FM
+reference and residual…** aligns the FM trace with the nominal
+waveform and the digital receiver model. Use
+`dmr_replay --reference-residual IQ SYMBOLS.csv OUT_DIR` to export the
+comparison offline. [Residual analysis and reference format](docs/modulation-analysis-m9.md)
+
 ### Generate synthetic M17 test IQ
 
 The standalone fixture generator takes a speech WAV and produces a synthetic

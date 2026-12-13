@@ -460,6 +460,10 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>FM reference and residual…</source>
+            <translation>FM-Referenz und Residuum…</translation>
+        </message>
+        <message>
             <source>Transfer Analysis</source>
             <translation>Übertragungsanalyse</translation>
         </message>
@@ -1850,6 +1854,144 @@ Keine zuverlässige Grundfrequenz im Messbereich.</translation>
         <message>
             <source>Auto reference</source>
             <translation>Automatische Referenz</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmResidualPlot</name>
+        <message>
+            <source>Open IQ and its TX symbol reference.</source>
+            <translation>Öffne die IQ-Aufnahme und ihre TX-Symbolreferenz.</translation>
+        </message>
+        <message>
+            <source>%1 Hz</source>
+            <translation>%1 Hz</translation>
+        </message>
+        <message>
+            <source>Measured FM</source>
+            <translation>Gemessene FM</translation>
+        </message>
+        <message>
+            <source>RX-model reference</source>
+            <translation>Referenz mit Empfangsmodell</translation>
+        </message>
+        <message>
+            <source>Nominal reference</source>
+            <translation>Nominalreferenz</translation>
+        </message>
+        <message>
+            <source>Residual</source>
+            <translation>Residuum</translation>
+        </message>
+        <message>
+            <source>%1 ms</source>
+            <translation>%1 ms</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmResidualDialog</name>
+        <message>
+            <source>FM reference and residual</source>
+            <translation>FM-Referenz und Residuum</translation>
+        </message>
+        <message>
+            <source>Recorded IQ</source>
+            <translation>IQ-Aufnahme</translation>
+        </message>
+        <message>
+            <source>Open IQ file</source>
+            <translation>IQ-Datei öffnen</translation>
+        </message>
+        <message>
+            <source>TX symbol CSV</source>
+            <translation>TX-Symbole (CSV)</translation>
+        </message>
+        <message>
+            <source>Open TX symbol reference</source>
+            <translation>TX-Symbolreferenz öffnen</translation>
+        </message>
+        <message>
+            <source>CSV files (*.csv)</source>
+            <translation>CSV-Dateien (*.csv)</translation>
+        </message>
+        <message>
+            <source>RX-model comparison</source>
+            <translation>Vergleich mit Empfangsmodell</translation>
+        </message>
+        <message>
+            <source>Nominal affine comparison</source>
+            <translation>Nominalvergleich mit affinem Fit</translation>
+        </message>
+        <message>
+            <source>Uncorrected nominal comparison</source>
+            <translation>Unkorrigierter Nominalvergleich</translation>
+        </message>
+        <message>
+            <source>%1 ms</source>
+            <translation>%1 ms</translation>
+        </message>
+        <message>
+            <source>Cancelling…</source>
+            <translation>Wird abgebrochen…</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>Durchsuchen…</translation>
+        </message>
+        <message>
+            <source>Aligning the FM reference…</source>
+            <translation>FM-Referenz wird ausgerichtet…</translation>
+        </message>
+        <message>
+            <source>Export FM residual</source>
+            <translation>FM-Residuum exportieren</translation>
+        </message>
+        <message>
+            <source>Exporting FM residual…</source>
+            <translation>FM-Residuum wird exportiert…</translation>
+        </message>
+        <message>
+            <source>%1 valid samples · grey areas are excluded</source>
+            <translation>%1 gültige Samples · graue Bereiche sind ausgeschlossen</translation>
+        </message>
+        <message>
+            <source>No reliable alignment. Check symbol timing and valid signal intervals.</source>
+            <translation>Keine zuverlässige Ausrichtung. Prüfe Symbolzeitpunkt und gültige Signalintervalle.</translation>
+        </message>
+        <message>
+            <source>Cancelled.</source>
+            <translation>Abgebrochen.</translation>
+        </message>
+        <message>
+            <source>FM residual exported.</source>
+            <translation>FM-Residuum exportiert.</translation>
+        </message>
+        <message>
+            <source>Uncorrected %1 Hz (%2%) · Nominal fit %3 Hz (%4%) · RX-model fit %5 Hz (%6% of inner deviation)</source>
+            <translation>Unkorrigiert %1 Hz (%2 %) · Nominalfit %3 Hz (%4 %) · Empfangsmodell %5 Hz (%6 % des inneren Hubs)</translation>
+        </message>
+        <message>
+            <source>
+Time alignment only · delay %1 samples</source>
+            <translation>
+Nur zeitlich ausgerichtet · Verzögerung %1 Samples</translation>
+        </message>
+        <message>
+            <source>
+Selected fit · delay %1 samples · offset %2 Hz · gain %3 · correlation %4</source>
+            <translation>
+Gewählter Fit · Verzögerung %1 Samples · Offset %2 Hz · Verstärkung %3 · Korrelation %4</translation>
+        </message>
+        <message>
+            <source>Analyze IQ</source>
+            <translation>IQ analysieren</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
+        <message>
+            <source>Export…</source>
+            <translation>Exportieren…</translation>
         </message>
     </context>
 </TS>

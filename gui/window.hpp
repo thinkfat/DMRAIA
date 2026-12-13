@@ -2,6 +2,7 @@
 #include "audio.hpp"
 #include "cohort_details.hpp"
 #include "fm_details.hpp"
+#include "fm_residual_dialog.hpp"
 #include "fm_scope_panel.hpp"
 #include "fm_spectrum_panel.hpp"
 #include "fm_sweep_panel.hpp"
@@ -80,6 +81,7 @@ class Window : public QWidget {
     std::unique_ptr<LevelDetails> level_details;
     std::unique_ptr<CohortDetails> cohort_details;
     std::unique_ptr<FmDetails> fm_details;
+    std::unique_ptr<FmResidualDialog> fm_residual;
     FmScopePanel* fm_scope = nullptr;
     FmSpectrumPanel* fm_spectrum = nullptr;
     FmSweepPanel* fm_sweep = nullptr;
@@ -885,6 +887,17 @@ class Window : public QWidget {
         view->addAction(tr("FM measurements…"), this, [this] {
             show_fm_input();
         })->setObjectName("showFmDetails");
+        view->addAction(tr("FM reference and residual…"), this, [this] {
+            if (!fm_residual) {
+                fm_residual = std::make_unique<FmResidualDialog>(this);
+            }
+            if (!live()) {
+                fm_residual->offer_recording(path->text());
+            }
+            fm_residual->show();
+            fm_residual->raise();
+            fm_residual->activateWindow();
+        })->setObjectName("showFmResidual");
         auto* waterfall_3d = view->addAction(tr("3D Waterfall"));
         waterfall_3d->setCheckable(true);
         connect(waterfall_3d, &QAction::toggled, this,

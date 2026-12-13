@@ -35,7 +35,10 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M8 · Manuelle Desktop-Abnahme | PASS | Der Benutzer hat die Transfer-Ansicht mit Ein-Ton-FM-IQ-Dateien und dem synthetischen FM-Stufensweep erfolgreich im Replay geprüft. |
 | M8 · FM-Sweep am Live-Signal | BLOCKED | Die erforderliche Testumgebung für einen kontrollierten Live-Sweep fehlt. |
 | M8 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
-| M9 · Referenzrekonstruktion und Residualanalyse | TODO | Abhängig von M2, M5 und abgeschlossener oder blockierter M8-Abnahme. |
+| M9 · Referenzrekonstruktion und Residualanalyse | PASS | DMR und M17 mit bekannten TX-Symbolen, Basisband-, IQ-, Export- und Qt-Tests bestanden. |
+| M9 · Manuelle Desktop-Abnahme | PASS | Der Benutzer hat bestätigt, dass die Kurven zur synthetischen DMR-IQ-Datei und ihrer TX-Symbolreferenz passen. |
+| M9 · Physische Vergleichsmessung | BLOCKED | Eine passende reale IQ-Aufnahme mit gesicherter TX-Symbolfolge fehlt. |
+| M9 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
 | M10 · Statische und dynamische Übertragungsfunktion | TODO | Abhängig von M9. |
 | M11 · Automatisierung, Abschlussvalidierung und Dokumentation | TODO | Abhängig von M1–M10. |
 
@@ -360,3 +363,40 @@ Die ersten 30 s wurden in M4 ausgewertet.
   von 20 Hz bis 8 kHz erfolgreich abgeschlossen. Der praktische
   Live-Sweep bleibt wegen fehlender Testumgebung blockiert.
   Die macOS-Prüfung steht aus.
+
+## M9-Übergabe
+
+- Ausgangspunkt ist `3ec243c` (`M8_handoff`). M9 rekonstruiert
+  aus bekannten TX-Symbolen die protokollspezifische Nominalreferenz
+  und ein synthetisches IQ-Signal für den digitalen Empfangspfad.
+  DMR nutzt die TX-Pulsform aus M4, M17 die Form des vorhandenen
+  WAV-Generators. Beide Profile sind mit der jeweiligen Spezifikation
+  abgeglichen. Der Arbeitsablauf erfordert die bekannte Symbolfolge
+  und deren ungefähre zeitliche Lage.
+- **View → FM reference and residual…** zeigt Messung, ausgerichtete
+  Referenz und Residuum mit gemeinsamer Zeitachse. Unbekannte Symbole,
+  Gate-Lücken und Filterränder werden maskiert. Die Ansichten trennen
+  unkorrigierten Nominalvergleich, affinen Nominalfit und Vergleich mit
+  Empfangsmodell. Der Fit ermittelt Fractional Delay, Offset und Gain.
+  Das Clock-Offset kann vorgegeben werden.
+- Im ideal kompatiblen Basisband ist das Residual-RMS kleiner als
+  1 Hz. Die unabhängigen Wide-Raw-IQ-Tests ergeben 0,864 Hz für DMR
+  und 0,903 Hz für M17. Die kalibrierten Narrow-Beispiele liegen
+  bei 0,282 Hz bzw. 4,517 Hz. Eingespeistes Clipping bleibt mit
+  336,918 Hz bzw. 465,461 Hz sichtbar.
+- `--reference-residual` und der Qt-Hintergrundworker verwenden
+  dieselbe Auswertung. CSV enthält die zeitbezogenen Werte und
+  Gültigkeitsflags. JSON enthält Profile, Messgrenzen, Fit und
+  die auf den inneren Nominalhub normierten RMS-Werte.
+  [Referenzformat, Herleitung und Prüfschritte](modulation-analysis-m9.md)
+- CMake Release mit Qt, M17 und DMR-Audioreferenz ergibt 31/31 Tests.
+  GNU Make bestätigt 84 TS2-Bursts und bitidentisches PCM. Die IQ-Tests
+  liefen zusätzlich mit skalarer DDC. Protokolle stehen lokal unter
+  `build/m9-verification/`.
+- Ohne Residualanalyse lagen die medianen CLI-CPU-Zeiten gegenüber
+  M8 um 3,1 % (DMR) beziehungsweise 2,3 % (M17) höher. Rekonstruktion
+  und Export eines 2-s-Wide-Raw-Ausschnitts dauerten im Median
+  0,682 s beziehungsweise 0,664 s. Die manuelle Desktop-Abnahme
+  mit der synthetischen DMR-IQ-Datei war erfolgreich. Die
+  macOS-Prüfung steht aus. Für die reale Vergleichsmessung fehlt eine
+  gesicherte TX-Symbolfolge zur Aufnahme.

@@ -4,7 +4,7 @@ CFLAGS ?= -O2
 CPPFLAGS += -Isrc -Inative -Inative/voice -Iinclude
 CXXFLAGS += -std=c++17 -MMD -MP
 CFLAGS += -MMD -MP
-CORE := src/raw_frontend.cpp src/spectrum.cpp src/modulation.cpp src/symbol_history.cpp src/cohort.cpp src/slot_state.cpp src/frontend.cpp src/fm_measurement.cpp src/fm_scope.cpp src/fm_spectrum.cpp src/fm_sweep.cpp src/m17_receiver.cpp native/analyzer.cpp native/voice/decoder.cpp native/voice/audio_decoder.cpp
+CORE := src/raw_frontend.cpp src/spectrum.cpp src/modulation.cpp src/symbol_history.cpp src/cohort.cpp src/slot_state.cpp src/frontend.cpp src/fm_measurement.cpp src/fm_scope.cpp src/fm_spectrum.cpp src/fm_sweep.cpp src/fm_residual.cpp src/fm_residual_io.cpp src/m17_receiver.cpp native/analyzer.cpp native/voice/decoder.cpp native/voice/audio_decoder.cpp
 OBJS := $(addprefix build-make/,$(CORE:.cpp=.o))
 all: build-make/dmr_replay
 build-make/%.o: %.cpp
@@ -20,7 +20,7 @@ build-make/dmr_replay: build-make/src/main.o build-make/src/rtl_input.o build-ma
 	$(CXX) $(LDFLAGS) $^ -pthread -ldl -o $@
 build-make/test_%: build-make/tests/test_%.o build-make/libdmr_core.a
 	$(CXX) $(LDFLAGS) $^ -ldl -o $@
-test: build-make/test_raw build-make/test_spectrum build-make/test_modulation build-make/test_symbol_history build-make/test_cohort build-make/test_slots all build-make/test_core build-make/test_frontend build-make/test_fm_measurement build-make/test_fm_scope build-make/test_fm_spectrum build-make/test_fm_sweep
+test: build-make/test_raw build-make/test_spectrum build-make/test_modulation build-make/test_symbol_history build-make/test_cohort build-make/test_slots all build-make/test_core build-make/test_frontend build-make/test_fm_measurement build-make/test_fm_scope build-make/test_fm_spectrum build-make/test_fm_sweep build-make/test_fm_residual
 	./build-make/test_raw
 	./build-make/test_spectrum
 	./build-make/test_modulation
@@ -33,9 +33,11 @@ test: build-make/test_raw build-make/test_spectrum build-make/test_modulation bu
 	./build-make/test_fm_scope
 	./build-make/test_fm_spectrum
 	./build-make/test_fm_sweep
+	./build-make/test_fm_residual
 ifdef DMR_REFERENCE_DIR
 	python3 tests/test_fm_replay.py build-make/dmr_replay
 	python3 tests/test_fm_spectrum_replay.py build-make/dmr_replay
+	python3 tests/test_fm_residual_replay.py build-make/dmr_replay
 	python3 tests/test_level_replay.py build-make/dmr_replay --dmr-only
 	python3 tests/test_symbol_history_replay.py build-make/dmr_replay --dmr-only
 ifeq ($(DMR_REFERENCE_AUDIO),1)
@@ -48,7 +50,7 @@ endif
 endif
 -include $(OBJS:.o=.d) build-make/src/rtl_input.d build-make/src/main.d build-make/tests/test_raw.d build-make/tests/test_spectrum.d build-make/tests/test_modulation.d build-make/tests/test_slots.d build-make/tests/test_core.d build-make/tests/test_frontend.d
 .PHONY: all test
--include build-make/tests/test_fm_sweep.d build-make/tests/test_fm_spectrum.d build-make/tests/test_fm_scope.d build-make/tests/test_fm_measurement.d build-make/tests/test_symbol_history.d build-make/tests/test_cohort.d
+-include build-make/tests/test_fm_residual.d build-make/tests/test_fm_sweep.d build-make/tests/test_fm_spectrum.d build-make/tests/test_fm_scope.d build-make/tests/test_fm_measurement.d build-make/tests/test_symbol_history.d build-make/tests/test_cohort.d
 
 QT_PACKAGES := Qt6Widgets Qt6Multimedia Qt6OpenGLWidgets
 QT_LRELEASE ?= $(shell pkg-config --variable=bindir Qt6Core)/lrelease

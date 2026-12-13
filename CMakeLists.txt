@@ -5,7 +5,7 @@ if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
 endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-add_library(dmr_core STATIC src/raw_frontend.cpp src/spectrum.cpp src/modulation.cpp src/symbol_history.cpp src/cohort.cpp src/slot_state.cpp src/frontend.cpp src/fm_measurement.cpp src/fm_scope.cpp src/fm_spectrum.cpp src/fm_sweep.cpp src/m17_receiver.cpp native/analyzer.cpp native/voice/decoder.cpp
+add_library(dmr_core STATIC src/raw_frontend.cpp src/spectrum.cpp src/modulation.cpp src/symbol_history.cpp src/cohort.cpp src/slot_state.cpp src/frontend.cpp src/fm_measurement.cpp src/fm_scope.cpp src/fm_spectrum.cpp src/fm_sweep.cpp src/fm_residual.cpp src/fm_residual_io.cpp src/m17_receiver.cpp native/analyzer.cpp native/voice/decoder.cpp
     native/voice/audio_decoder.cpp)
 target_include_directories(dmr_core PUBLIC src native native/voice include)
 target_link_libraries(dmr_core PUBLIC ${CMAKE_DL_LIBS})
@@ -63,12 +63,17 @@ if(BUILD_TESTING)
     add_executable(test_fm_sweep tests/test_fm_sweep.cpp)
     target_link_libraries(test_fm_sweep PRIVATE dmr_core)
     add_test(NAME fm_sweep COMMAND test_fm_sweep)
+    add_executable(test_fm_residual tests/test_fm_residual.cpp)
+    target_link_libraries(test_fm_residual PRIVATE dmr_core)
+    add_test(NAME fm_residual COMMAND test_fm_residual)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME fm_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fm_replay.py $<TARGET_FILE:dmr_replay>)
         add_test(NAME fm_spectrum_replay COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fm_spectrum_replay.py $<TARGET_FILE:dmr_replay>)
+        add_test(NAME fm_residual_replay COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fm_residual_replay.py $<TARGET_FILE:dmr_replay>)
     endif()
     if(DMR_BUILD_M17)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -143,7 +148,9 @@ if(DMR_BUILD_GUI)
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fm_spectrum_replay.py --gui $<TARGET_FILE:test_qt>)
         add_test(NAME qt_fm_sweep COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fm_sweep_replay.py $<TARGET_FILE:test_qt>)
-        set_tests_properties(qt_fm_replay qt_fm_scope qt_fm_spectrum qt_fm_sweep PROPERTIES
+        add_test(NAME qt_fm_residual COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fm_residual_replay.py --gui $<TARGET_FILE:test_qt>)
+        set_tests_properties(qt_fm_replay qt_fm_scope qt_fm_spectrum qt_fm_sweep qt_fm_residual PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DMR_AUDIO_DECODER_DIR=" TIMEOUT 20)
     endif()
     if(BUILD_TESTING AND DMR_REFERENCE_DIR)

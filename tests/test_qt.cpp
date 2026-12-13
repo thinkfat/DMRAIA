@@ -433,6 +433,60 @@ static bool fm_sweep_replay(QApplication& app, const QString& file)
            table->item(0, 6)->text() == QStringLiteral("—");
 }
 
+static bool fm_reference_replay(QApplication& app, const QString& file, const QString& symbols)
+{
+    Window window(QString{});
+    window.show();
+    auto* action = window.findChild<QAction*>("showFmResidual");
+    if (!action) {
+        return false;
+    }
+    action->trigger();
+    auto* dialog = window.findChild<QDialog*>("fmResidualDialog");
+    auto* iq = window.findChild<QLineEdit*>("fmResidualIq");
+    auto* reference = window.findChild<QLineEdit*>("fmResidualReference");
+    auto* run = window.findChild<QPushButton*>("fmResidualAnalyze");
+    auto* status = window.findChild<QLabel*>("fmResidualStatus");
+    auto* summary = window.findChild<QLabel*>("fmResidualSummary");
+    auto* comparison = window.findChild<QComboBox*>("fmResidualComparison");
+    auto* plot = window.findChild<QWidget*>("fmResidualPlot");
+    if (!dialog || !dialog->isVisible() || !iq || !reference || !run || !status ||
+        !summary || !comparison || !plot || run->isEnabled()) {
+        return false;
+    }
+    iq->setText(file);
+    reference->setText(symbols);
+    run->click();
+    QElapsedTimer timer;
+    timer.start();
+    while (!run->isEnabled() && timer.elapsed() < 5000) {
+        app.processEvents();
+        QThread::msleep(5);
+    }
+    if (!run->isEnabled() || !summary->text().contains("RX-model fit") ||
+        !status->text().contains("valid samples")) {
+        qWarning() << status->text() << summary->text();
+        return false;
+    }
+    const auto rx = plot->grab().toImage();
+    comparison->setCurrentIndex(2);
+    const auto nominal = plot->grab().toImage();
+    if (rx == nominal || !summary->text().contains("Time alignment only")) {
+        return false;
+    }
+    bool measured = false, fitted = false, residual = false;
+    for (int y = 0; y < rx.height(); ++y) {
+        for (int x = 0; x < rx.width(); ++x) {
+            const auto color = rx.pixelColor(x, y);
+            measured |= color == QColor("#63e2e8");
+            fitted |= color == QColor("#ffb75a");
+            residual |= color == QColor("#c594ef");
+        }
+    }
+    dialog->close();
+    return measured && fitted && residual;
+}
+
 static bool cohort_raster()
 {
     Plots plots(dmr::PlotScale{});
@@ -747,6 +801,10 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 4 && QString::fromLocal8Bit(argv[1]) == "--fm-reference") {
+        return fm_reference_replay(app, QString::fromLocal8Bit(argv[2]),
+                                   QString::fromLocal8Bit(argv[3])) ? 0 : fail(__LINE__);
+    }
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm-sweep") {
         return fm_sweep_file_roundtrip(config.path()) &&
                fm_sweep_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
