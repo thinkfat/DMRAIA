@@ -19,14 +19,23 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M2 · Physischer DMR-Empfang | PASS | Zwei 60-s-Mitschnitte ohne gemeldete IQ-Verluste. Reale DMR-Statistik mit TS1 und TS2 bei 438,3125 MHz verifiziert. |
 | M2 · Physischer M17-Empfang | BLOCKED | Keine reale M17-Signalquelle verfügbar. |
 | M3 · Konditionierte Histogramme und Eye-Diagramme | PASS | Automatisierte Prüfungen und GUI-Abnahme im Live- und Replay-Betrieb bestanden. |
-| M4 · DB0FDA-Replay und Diagnose | TODO | Aufnahme identifiziert. Die Zuordnung des Screenshot-Intervalls und die Freigabe für M4 stehen aus. |
-| M5 · Protokollunabhängiger FM-Messpfad | TODO | Nach M4 oder dessen dokumentierter Blockierung. |
+| M4 · DB0FDA-Replay und Diagnose | PASS | Faktorieller Replay mit realem Mitschnitt, synthetischen Kontrollen und reproduzierbarem Diagnosebericht. Der Screenshot dient als qualitativer Vergleich. |
+| M5 · Protokollunabhängiger FM-Messpfad | TODO | Wartet auf ausdrückliche Freigabe. |
 | M6 · FM-Oszilloskop und Rechteckabgleich | TODO | Abhängig von M5. |
 | M7 · FM-Basisbandspektrum und Klirrfaktor | TODO | Abhängig von M5, GUI nach M6. |
 | M8 · Manueller Modulationsfrequenzgang und Pegelsweep | TODO | Abhängig von M6 und M7. |
 | M9 · Referenzrekonstruktion und Residualanalyse | TODO | Abhängig von M2, M5 und abgeschlossener oder blockierter M8-Abnahme. |
 | M10 · Statische und dynamische Übertragungsfunktion | TODO | Abhängig von M9. |
 | M11 · Automatisierung, Abschlussvalidierung und Dokumentation | TODO | Abhängig von M1–M10. |
+
+## Zusätzliche Features
+
+- **TODO · Fortlaufender Replay-Zeitstempel in der GUI.** Während eines
+  IQ-Datei-Replays soll **Replay information** die aktuelle Position seit
+  Dateianfang mit Millisekundenauflösung anzeigen. Die Anzeige folgt der
+  Sampleposition auch ohne Sync. Nach einem Sprung zeigt sie die neue
+  Dateiposition und läuft von dort weiter. Damit lassen sich Messungen und
+  Screenshots einem Aufnahmeintervall zuordnen.
 
 ## M0-Übergabe
 
@@ -166,5 +175,36 @@ IF-Verstärkung betragen 21,5 dB beziehungsweise 22 dB.
 
 Die Datei enthält 43.220.992 IQ-Paare (168,832 s). Ihr SHA-256 lautet
 `0df3abf4fa8fbdf21151f25dbe5e2858773ea1983df8e3c427929ce7badfef0f`.
-Das Aufnahmeintervall der Screenshotwerte ist weiterhin offen. Die
-Aufnahme liegt lokal im Workspace. Der diagnostische Replay gehört zu M4.
+Der Screenshot entstand beim DB0FDA-Replay. Das Frequenzfeld zeigte
+laut Benutzer noch 438,3125 MHz vom vorherigen Live-Empfang des Hotspots.
+Die DB0FDA-Kanalmitte beträgt 438,500 MHz. Der genaue Zeitpunkt des
+Screenshots lässt sich nachträglich nicht rekonstruieren. Die Aufnahme liegt lokal im Workspace.
+Die ersten 30 s wurden in M4 ausgewertet.
+
+## M4-Übergabe
+
+- Ausgangspunkt ist `c864904` (`M3_handoff`). Soll sind ein
+  reproduzierbarer DB0FDA-Replay, dokumentierte Aufnahme- und
+  Filterparameter und ein Diagnosebericht mit getrenntem Befund und
+  Hypothesen.
+- Ist sind zwölf reale und zwölf ideale Kombinationen aus RX-Filter und
+  DDC-Bandbreite sowie eine zusätzliche ideale −1-kHz-Offsetkontrolle.
+  Die [M4-Dokumentation](modulation-analysis-m4.md) enthält Messwerte,
+  Filterantworten, Reproduktionsbefehle und die diagnostischen Grenzen.
+  Die Werkzeuge `tools/m4_replay.py` und `tools/m4_probe.cpp` verwenden
+  bestehende Checkpoints und die M1–M3-Algorithmen. Der Analyzer wurde
+  für M4 funktional unverändert verwendet.
+- RRC/12 kHz ergibt Gain 1,1967 aus den oberen drei Mittelwerten und ein
+  Residuum von +557,6 Hz für den unteren äußeren Pegel. Die ideale
+  −1-kHz-Kontrolle ergibt +5,6 Hz. Per Slot, Matrix/Tensor, bedingte Augen,
+  Lauflängen und Zeit-/BER-Daten sind in den lokalen Ergebnissen unter
+  `build/m4-verification/results/` nachvollziehbar.
+- 25 Dateien waren beim Wiederholen des Baseline-Replays mit anderen
+  Blockgrößen byteidentisch. Die vorhandenen CMake-Regressionen mit Qt
+  und Audio ergaben 18/18 Tests. GNU Make mit der DMR-/Audioreferenz
+  ergab 84 TS2-Bursts und bitidentisches PCM. Die Testbefehle entsprechen
+  der M3-Übergabe. Rohprotokolle liegen unter `build/m4-verification/`.
+- Die Frequenzanzeige im Screenshot ist als stehengebliebener Live-Wert
+  des Hotspots erklärt. Die Screenshotwerte dienen als qualitativer
+  Vergleich ohne Zeitabgleich. Eine zweite verifizierte reale Referenzaufnahme
+  lag nicht vor. macOS bleibt verschoben. M5 wartet auf Freigabe.
