@@ -53,6 +53,7 @@ struct Options {
     fs::path symbol_history;
     fs::path fm_analysis;
     dmr::FmSettings fm;
+    std::optional<dmr::FmSpectrumConfig> fm_spectrum;
     std::optional<int> fm_input_bandwidth;
     bool fm_only = false;
     int level_window = dmr::LevelAnalysis::default_window;
@@ -105,6 +106,12 @@ Options parse(int argc, char** argv)
         }
         if (opt == "--fm-only") {
             o.fm_only = true;
+            continue;
+        }
+        if (opt == "--fm-spectrum") {
+            if (!o.fm_spectrum) {
+                o.fm_spectrum.emplace();
+            }
             continue;
         }
         if (++i == argc) {
@@ -185,6 +192,43 @@ Options parse(int argc, char** argv)
             o.fm.gate_dbfs = integer(value, -140, 0);
         } else if (opt == "--fm-input-bw") {
             o.fm_input_bandwidth = integer(value, 1, 64000);
+        } else if (opt == "--fm-fft-size" || opt == "--fm-fft-window" ||
+                   opt == "--fm-fft-averages" || opt == "--fm-fft-dc" ||
+                   opt == "--fm-fundamental-hz" || opt == "--fm-harmonics") {
+            auto& fft = o.fm_spectrum ? *o.fm_spectrum : o.fm_spectrum.emplace();
+            if (opt == "--fm-fft-size") {
+                fft.bins = integer(value, 512, 16384);
+                if (!dmr::SpectrumConfig::valid_bins(fft.bins)) {
+                    throw std::runtime_error("FM FFT length must be a power of two");
+                }
+            } else if (opt == "--fm-fft-window") {
+                const auto window = dmr::parse_fft_window(value);
+                if (!window) {
+                    throw std::runtime_error("Unknown FM FFT window: " + value);
+                }
+                fft.window = *window;
+            } else if (opt == "--fm-fft-averages") {
+                fft.averages = integer(value, 1, dmr::FmSpectrumConfig::max_averages);
+            } else if (opt == "--fm-fft-dc") {
+                if (value != "keep" && value != "remove") {
+                    throw std::runtime_error("Expected --fm-fft-dc keep or remove");
+                }
+                fft.remove_dc = value == "remove";
+            } else if (opt == "--fm-fundamental-hz") {
+                if (value == "auto") {
+                    fft.fundamental_hz = 0;
+                } else {
+                    std::istringstream input(value);
+                    input.imbue(std::locale::classic());
+                    double hz = 0;
+                    if (!(input >> hz) || input.peek() != EOF || !(hz > 0 && hz < 24000)) {
+                        throw std::runtime_error("Invalid FM fundamental: " + value);
+                    }
+                    fft.fundamental_hz = hz;
+                }
+            } else {
+                fft.harmonics = integer(value, 2, dmr::FmSpectrumConfig::max_harmonics);
+            }
         } else if (opt == "--measurements") {
             o.measurements = value;
         } else if (opt == "--level-stats") {
@@ -230,6 +274,9 @@ Options parse(int argc, char** argv)
                       !o.measurements.empty() || !o.checkpoints.empty() ||
                       !o.level_stats.empty() || !o.symbol_history.empty())) {
         throw std::runtime_error("--fm-only requires --fm-analysis and excludes decoder exports");
+    }
+    if (o.fm_spectrum && o.fm_analysis.empty()) {
+        throw std::runtime_error("--fm-spectrum requires --fm-analysis");
     }
     const bool wide_fm = !o.fm_analysis.empty() && o.fm.path == dmr::FmPath::wide;
     if (wide_fm && !o.raw_rate && o.wide_iq.empty()) {
@@ -594,6 +641,9 @@ void replay(const Options& o)
             raw ? std::optional<int>(o.channel_bw.value_or(12000)) : std::nullopt,
             o.fm_input_bandwidth);
         fm.emplace(o.fm, channel_rate, bandwidth);
+        if (o.fm_spectrum) {
+            fm_export->enable_spectrum(o.fm_analysis, *o.fm_spectrum, o.fm, bandwidth, o.m17);
+        }
     }
     const auto spectrum_iq = [&](dmr::IQResampler& resampler,
                                  const float* input, std::size_t count,
@@ -1032,6 +1082,10 @@ int main(int argc, char** argv)
                      " [--fm-path narrow|wide] [--fm-peak-hz N]"
                      " [--fm-modulation-hz N] [--fm-gate-dbfs N]"
                      " [--fm-input-bw HZ]\n";
+        std::cout << "FM baseband spectrum: --fm-spectrum [--fm-fft-size N]"
+                     " [--fm-fft-window rectangular|hann|hamming|blackman|blackman-harris]"
+                     " [--fm-fft-averages N] [--fm-fft-dc keep|remove]"
+                     " [--fm-fundamental-hz auto|HZ] [--fm-harmonics N]\n";
         return 0;
     }
     try {

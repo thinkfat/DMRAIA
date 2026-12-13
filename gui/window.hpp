@@ -3,6 +3,7 @@
 #include "cohort_details.hpp"
 #include "fm_details.hpp"
 #include "fm_scope_panel.hpp"
+#include "fm_spectrum_panel.hpp"
 #include "config_dialog.hpp"
 #include "level_details.hpp"
 #include "messages.hpp"
@@ -79,6 +80,8 @@ class Window : public QWidget {
     std::unique_ptr<CohortDetails> cohort_details;
     std::unique_ptr<FmDetails> fm_details;
     FmScopePanel* fm_scope = nullptr;
+    FmSpectrumPanel* fm_spectrum = nullptr;
+    QTabWidget* fm_tabs = nullptr;
     QTabWidget* analysis_tabs = nullptr;
     QComboBox* source = new QComboBox;
     QComboBox* slot = new QComboBox;
@@ -1202,13 +1205,14 @@ class Window : public QWidget {
         if (cohort_details) {
             cohort_details->update_reading(f.get(), cohort);
         }
-        if (fm_details && (fm_details->isVisible() || fm_scope->is_active())) {
+        if (fm_details && (fm_details->isVisible() || analysis_tabs->currentWidget() == fm_tabs)) {
             fm_details->set_wide_available(!channel_file());
             if (fm_details->isVisible()) {
                 fm_details->update_reading(f.get(), session.fm_request.load());
             }
         }
         fm_scope->update_reading(f.get());
+        fm_spectrum->update_reading();
         reception_info->setTitle(live() ? tr("Reception status")
                                         : tr("Replay information"));
         state->setText(session_message(session.state()));
@@ -1389,20 +1393,31 @@ public:
         auto* views = new QTabWidget;
         analysis_tabs = views;
         views->setObjectName("analysisTabs");
+        fm_tabs = new QTabWidget;
+        fm_tabs->setObjectName("fmAnalysisTabs");
         fm_scope = new FmScopePanel(session, settings, [this] { show_fm_input(); });
+        fm_spectrum = new FmSpectrumPanel(session, settings, [this] { show_fm_input(); });
+        fm_tabs->addTab(fm_scope, tr("Oscilloscope"));
+        fm_tabs->addTab(fm_spectrum, tr("Baseband spectrum"));
         views->addTab(plots, tr("DMR Analysis"));
-        views->addTab(fm_scope, tr("FM Analysis"));
-        connect(views, &QTabWidget::currentChanged, this, [this, views] {
-            const bool active = views->currentWidget() == fm_scope;
-            fm_scope->set_active(active);
+        views->addTab(fm_tabs, tr("FM Analysis"));
+        const auto select_fm_view = [this] {
+            const bool active = analysis_tabs->currentWidget() == fm_tabs;
             if (active) {
                 ensure_fm_details();
             }
             if (fm_details) {
                 fm_details->set_scope_active(active);
             }
+            const bool scope = active && fm_tabs->currentWidget() == fm_scope;
+            if (fm_scope->is_active() != scope) {
+                fm_scope->set_active(scope);
+            }
+            fm_spectrum->set_active(active && fm_tabs->currentWidget() == fm_spectrum);
             display();
-        });
+        };
+        connect(views, &QTabWidget::currentChanged, this, select_fm_view);
+        connect(fm_tabs, &QTabWidget::currentChanged, this, select_fm_view);
         layout->addWidget(views, 2);
         auto* panel = new QWidget;
         auto* column = new QVBoxLayout(panel);

@@ -250,6 +250,24 @@ void Session::request_scope(std::optional<FmScopeConfig> config)
     ++scope_request;
 }
 
+void Session::request_fm_spectrum(std::optional<FmSpectrumConfig> config)
+{
+    std::lock_guard<std::mutex> lock(mx);
+    fm_spectrum_config = config;
+    ++fm_spectrum_request;
+    fm_spectrum_display.reset();
+}
+
+std::shared_ptr<const FmSpectrumReading> Session::fm_spectrum_snapshot()
+{
+    std::lock_guard<std::mutex> lock(mx);
+    if (fm_spectrum_display_input == fm_request.load() &&
+        fm_spectrum_display_request == fm_spectrum_request.load()) {
+        return fm_spectrum_display;
+    }
+    return {};
+}
+
 void Session::request_fm(std::optional<FmSettings> settings)
 {
     const auto epoch = (fm_request.load() >> fm_epoch_shift) + 1;
@@ -272,6 +290,7 @@ void Session::start(InputProfile p)
         std::lock_guard<std::mutex> l(mx);
         audio.clear();
         frame.reset();
+        fm_spectrum_display.reset();
         gains.reset();
         message = "Starting reception";
     }
@@ -891,6 +910,50 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         }
     });
 
+    struct FmSpectrumBlock {
+        std::optional<FmSpectrumConfig> config;
+        FmSettings input;
+        FmBandwidth bandwidth{};
+        std::vector<FmSample> samples;
+        uint64_t first = 0;
+        uint64_t request = 0;
+        uint64_t input_request = 0;
+        bool reset = false;
+    };
+    std::optional<FmSpectrumAnalyzer> fm_analyzer;
+    std::optional<DspStage<FmSpectrumBlock>> fm_fft;
+    const auto analyze_fm = [&](FmSpectrumBlock block) {
+        if (block.request != fm_spectrum_request.load() ||
+            block.input_request != fm_request.load()) {
+            return;
+        }
+        if (block.reset) {
+            fm_analyzer.reset();
+            if (block.config) {
+                fm_analyzer.emplace(*block.config, block.input, block.bandwidth);
+            }
+        }
+        bool changed = block.reset;
+        if (fm_analyzer) {
+            for (std::size_t i = 0; i < block.samples.size(); ++i) {
+                changed |= fm_analyzer->push(block.samples[i], block.first + i);
+            }
+        }
+        if (!changed) {
+            return;
+        }
+        const auto* reading = fm_analyzer ? fm_analyzer->reading() : nullptr;
+        auto next = reading ? std::make_shared<const FmSpectrumReading>(*reading) : nullptr;
+        std::lock_guard<std::mutex> lock(mx);
+        if (block.request == fm_spectrum_request.load() &&
+            block.input_request == fm_request.load()) {
+            fm_spectrum_display = std::move(next);
+            fm_spectrum_display_request = block.request;
+            fm_spectrum_display_input = block.input_request;
+        }
+    };
+    uint64_t fm_spectrum_seen = 0;
+    std::optional<FmSpectrumConfig> fm_fft_config;
     auto filter = receive_filter.load();
     const auto channel_rate = p.rate == 48000 ? 48000 : 64000;
     ChannelFrontend frontend(filter, channel_rate);
@@ -969,15 +1032,51 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
                 scope.reset();
             }
         }
+        const bool fm_fft_reset = fm_changed ||
+                                  fm_spectrum_request.load() != fm_spectrum_seen;
+        if (fm_fft_reset) {
+            std::lock_guard<std::mutex> lock(mx);
+            fm_spectrum_seen = fm_spectrum_request.load();
+            fm_fft_config = fm ? fm_spectrum_config : std::nullopt;
+            if (fm_fft_config) {
+                fm->measurement.discard();
+            }
+        }
+        if (fm_fft_config && !fm_fft) {
+            fm_fft.emplace("dmr-fm-fft", analyze_fm);
+        }
+        FmSpectrumBlock fft_input;
+        fft_input.request = fm_spectrum_seen;
+        fft_input.input_request = request;
+        fft_input.reset = fm_fft_reset;
+        if (fm_fft_reset && fm_fft_config) {
+            fft_input.config = fm_fft_config;
+            fft_input.input = unpack_fm(request);
+            fft_input.bandwidth = fm->measurement.reading().bandwidth;
+        }
         frontend.process(in.channel.data(), count, block, fm ? fm->narrow_power() : nullptr);
         if (fm) {
             const auto input = fm->input(block, in.wide.data(), count);
             fm->measurement.push(input.hz.data(), input.power.data(), input.hz.size());
-            if (scope) {
+            if (scope || fm_fft_config) {
+                if (fm_fft_config) {
+                    fft_input.samples.reserve(input.hz.size());
+                }
                 fm->measurement.drain([&](const FmSample& sample, uint64_t index) {
-                    scope->push(sample, index);
+                    if (scope) {
+                        scope->push(sample, index);
+                    }
+                    if (fm_fft_config) {
+                        if (fft_input.samples.empty()) {
+                            fft_input.first = index;
+                        }
+                        fft_input.samples.push_back(sample);
+                    }
                 });
             }
+        }
+        if (fm_fft && (fm_fft_reset || !fft_input.samples.empty())) {
+            fm_fft->push(std::move(fft_input));
         }
         samples += block.hz.size();
         const auto new_readings = spec.active / 2 - previous_readings;
@@ -1182,6 +1281,9 @@ bool Session::receive(const InputProfile& p, RtlInput* rtl, std::ifstream& file)
         {{}, {}, threshold.load(), true, reset_spectrum, power_offset,
          reset_level_window, applied_bw});
     channel.finish();
+    if (fm_fft) {
+        fm_fft->finish();
+    }
     symbols.finish();
     decoder.finish();
     plots.finish();

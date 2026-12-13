@@ -195,6 +195,73 @@ static bool fm_scope_replay(QApplication& app, const QString& file)
     return !plot->isVisible();
 }
 
+static bool fm_spectrum_replay(QApplication& app, const QString& file)
+{
+    Window window(file);
+    window.show();
+    auto* tabs = window.findChild<QTabWidget*>("analysisTabs");
+    auto* fm_tabs = window.findChild<QTabWidget*>("fmAnalysisTabs");
+    auto* summary = window.findChild<QLabel*>("fmSpectrumSummary");
+    auto* table = window.findChild<QTableWidget*>("fmSpectrumHarmonics");
+    auto* plot = window.findChild<QWidget*>("fmSpectrumPlot");
+    auto* size = window.findChild<QComboBox*>("fmSpectrumSize");
+    auto* fm_input = window.findChild<QAction*>("showFmDetails");
+    if (!tabs || !fm_tabs || !summary || !table || !plot || !size || !fm_input) {
+        return false;
+    }
+    tabs->setCurrentIndex(1);
+    fm_tabs->setCurrentIndex(1);
+    fm_input->trigger();
+    auto* dialog = window.findChild<QDialog*>("fmDetails");
+    auto* path = dialog ? dialog->findChild<QComboBox*>("fmPath") : nullptr;
+    if (!path) {
+        return false;
+    }
+    path->setCurrentIndex(1);
+    dialog->close();
+    const auto wait_for_reading = [&] {
+        QElapsedTimer timer;
+        timer.start();
+        do {
+            app.processEvents();
+            const auto* h2 = table->item(1, 3);
+            const auto* h3 = table->item(2, 3);
+            if (h2 && h3 && summary->text().contains("N = 10")) {
+                bool h2_valid = false;
+                bool h3_valid = false;
+                const auto second = QLocale().toDouble(h2->text(), &h2_valid);
+                const auto third = QLocale().toDouble(h3->text(), &h3_valid);
+                if (h2_valid && h3_valid && std::abs(second + 26.02) < .3 &&
+                    std::abs(third + 33.98) < .3) {
+                    return true;
+                }
+            }
+            QThread::msleep(5);
+        } while (timer.elapsed() < 5000);
+        qWarning() << summary->text();
+        return false;
+    };
+    if (!wait_for_reading()) {
+        return false;
+    }
+    bool marker = false;
+    const auto image = plot->grab().toImage();
+    for (int y = 0; y < image.height() && !marker; ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (image.pixelColor(x, y) == QColor("#ffb75a")) {
+                marker = true;
+                break;
+            }
+        }
+    }
+    size->setCurrentIndex(size->findData(2048));
+    if (!marker || table->rowCount() != 0 || !wait_for_reading()) {
+        return false;
+    }
+    fm_tabs->setCurrentIndex(0);
+    return !plot->isVisible();
+}
+
 static bool cohort_raster()
 {
     Plots plots(dmr::PlotScale{});
@@ -509,6 +576,9 @@ int main(int argc, char** argv)
     qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm-spectrum") {
+        return fm_spectrum_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
+    }
     if (argc == 3 && QString::fromLocal8Bit(argv[1]) == "--fm-scope") {
         return fm_scope_replay(app, QString::fromLocal8Bit(argv[2])) ? 0 : fail(__LINE__);
     }

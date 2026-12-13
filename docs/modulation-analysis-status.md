@@ -26,7 +26,11 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M6 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat die GUI mit dem synthetischen 100-Hz-Rechteck erfolgreich geprüft. |
 | M6 · Praktischer T7F-Abgleich | NOT RUN | Separate Hardwareprüfung mit kontrollierter Rechteckquelle. |
 | M6 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
-| M7 · FM-Basisbandspektrum und Klirrfaktor | TODO | Abhängig von M5, GUI nach M6. |
+| M7 · FM-Basisbandspektrum und Klirrfaktor | PASS | Basisband, Wide-/Narrow-IQ, GUI-Abnahme und Regressionen bestanden. |
+| M7 · Visuelle Desktop-Abnahme | PASS | Der Benutzer hat am synthetischen 1-kHz-Signal 5,43 % THD gemessen. |
+| M7 · Live-SDR-Empfang und Replay | PASS | Der Benutzer hat die grundlegende Funktion beider Eingabepfade bestätigt. |
+| M7 · FM-Messung am Live-Signal | BLOCKED | Ein geeignetes FM-Testsignal für die Prüfung der Messwerte fehlt. |
+| M7 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
 | M8 · Manueller Modulationsfrequenzgang und Pegelsweep | TODO | Abhängig von M6 und M7. |
 | M9 · Referenzrekonstruktion und Residualanalyse | TODO | Abhängig von M2, M5 und abgeschlossener oder blockierter M8-Abnahme. |
 | M10 · Statische und dynamische Übertragungsfunktion | TODO | Abhängig von M9. |
@@ -279,3 +283,39 @@ Die ersten 30 s wurden in M4 ausgewertet.
   abgeschlossen. Für die Sichtprüfung diente das synthetische 100-Hz-Rechteck.
 - Der praktische T7F-Abgleich mit einem bekannten Rechtecksignal bleibt
   ein separater Hardwaretest. Die macOS-Prüfung steht ebenfalls aus.
+
+## M7-Übergabe
+
+- Ausgangspunkt ist `a6d9107` (`M6_handoff`). Unter **FM Analysis**
+  ergänzt **Baseband spectrum** die einseitige Echtwert-FFT am
+  48-kS/s-FM-Abgriff. Fenster, FFT-Länge, Leistungsmittelung und
+  DC-Anzeige sind einstellbar. Der harmonische Sinusfit arbeitet mit
+  automatischer oder manuell gewählter Grundfrequenz. Marker, A1,
+  H2…HN, THD und die nutzbare Bandbreite sind sichtbar. Beide Spektren
+  verwenden denselben FFT-Code mit eigenen Plänen. Ein begrenzt gepufferter
+  Worker verarbeitet den FM-Spektrumspfad im GUI.
+- Der Basisbandtest erfüllt bei binzentrierten und nicht binzentrierten
+  Tönen die Vorgaben für THD, dBc, Skalierung und Reinton. Wide-IQ
+  ergibt 0,057695 % Eigenklirr für den synthetischen Reinton und
+  5,433578 % bei eingespeistem H2 = 5 % und H3 = 2 %. Bei Narrow und
+  10 kHz IQ-Bandbreite reicht der gültige Bereich bis H2. Die
+  nicht erfassbaren Harmonischen haben keine Amplitude oder dBc.
+- `--fm-spectrum` schreibt eine versionierte JSONL-Messreihe und
+  die Bins des letzten vollständigen Spektrums als CSV. Die M5-Dateien
+  bleiben kompatibel. Der IQ-Test bestätigt byteidentische M7-Dateien
+  bei anderen Blockgrößen. [Bedienung, Normalisierung und Tests](modulation-analysis-m7.md)
+- CMake Release mit Qt, M17 und DMR-Audioreferenz ergibt 26/26 Tests.
+  GNU Make mit `test gui DMR_REFERENCE_AUDIO=1` bestätigt 84 TS2-Bursts
+  und bitidentisches PCM. FFT, Raw-FIR und das FM-Spektrum wurden auch
+  ohne die x86-SIMD-Spezialisierungen geprüft. Die neuen Tests laufen
+  über die bestehenden CTest-Aufrufe der CI. Rohprotokolle stehen
+  lokal unter `build/m7-verification/`. Der DMR-only-Build bestand
+  zusätzlich die Basisband- und Qt-Prüfung für M7.
+- DMR- und M17-Replay mit aktivem Spektrum liefen in Echtzeit.
+  Der FM-FFT-Worker belegte 0,22 % beziehungsweise 0,18 % eines
+  logischen Kerns. Drei Offline-Läufe mit je 60 s kontinuierlichem
+  synthetischem Basisband dauerten im Median 0,2894 s.
+- Der Benutzer hat die Desktop-Abnahme mit 5,43 % THD am synthetischen
+  1-kHz-Signal abgeschlossen und die grundlegende Funktion von
+  Live-SDR-Empfang und Replay bestätigt. Für die FM-Messung am Live-Signal
+  fehlt ein geeignetes Testsignal. Die macOS-Prüfung steht aus.

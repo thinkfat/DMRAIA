@@ -111,8 +111,12 @@ the discriminator output before the decoder pulse filter. Wide uses the
 existing wide IQ branch when available. **View → FM measurements…**
 shows the mean offset and RMS deviation. Use `dmr_replay --fm-analysis DIR`
 to export FM samples and their valid intervals.
-[Oscilloscope controls and measurement definitions](docs/modulation-analysis-m6.md) ·
-[FM path, bandwidth limits and examples](docs/modulation-analysis-m5.md)
+The **Baseband spectrum** view adds the one-sided FM spectrum,
+harmonic markers and THD. Replay can export the same measurements with
+`--fm-spectrum`.
+[Oscilloscope](docs/modulation-analysis-m6.md) ·
+[Baseband spectrum and THD](docs/modulation-analysis-m7.md) ·
+[FM path and bandwidth](docs/modulation-analysis-m5.md)
 
 ### Generate synthetic M17 test IQ
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fm_measurement.hpp"
+#include "fm_spectrum_export.hpp"
 #include "iq_capture.hpp"
 #include "level_export.hpp"
 #include "version.hpp"
@@ -31,6 +32,12 @@ public:
         intervals.write(header.data(), header.size());
     }
 
+    void enable_spectrum(const std::filesystem::path& directory, FmSpectrumConfig config,
+                         FmSettings fm, FmBandwidth bandwidth, bool m17)
+    {
+        spectrum.emplace(directory, config, fm, bandwidth, m17);
+    }
+
     void push(FmMeasurement& measurement, FmBranch::Input input)
     {
         raw.write(input.hz.data(), input.hz.size() * sizeof(float));
@@ -40,6 +47,9 @@ public:
             measurement.push(input.hz.data() + pos, input.power.data() + pos,
                              count, &readings);
             measurement.drain([this](const FmSample& sample, uint64_t index) {
+                if (spectrum) {
+                    spectrum->push(sample, index);
+                }
                 if (sample.segment != segment) {
                     close_interval(index);
                     segment = sample.segment;
@@ -104,6 +114,9 @@ public:
              << ",\"dropped_samples\":" << reading.dropped_samples
              << ",\"overflows\":" << reading.overflows << "}\n";
         write(metadata, info);
+        if (spectrum) {
+            spectrum->finish();
+        }
         for (auto* file : {&raw, &intervals, &windows, &metadata}) {
             file->close();
         }
@@ -111,6 +124,9 @@ public:
 
     void keep()
     {
+        if (spectrum) {
+            spectrum->keep();
+        }
         raw.complete = intervals.complete = windows.complete = metadata.complete = true;
     }
 
@@ -119,6 +135,7 @@ private:
     OutputFile intervals;
     OutputFile windows;
     OutputFile metadata;
+    std::optional<FmSpectrumExport> spectrum;
     uint64_t first = 0;
     uint64_t segment = 0;
     std::vector<FmWindow> readings;

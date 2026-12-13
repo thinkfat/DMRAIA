@@ -460,6 +460,14 @@ Außerkanalleistung (rauschkorrigiert)  %4 dBc</translation>
     <context>
         <name>Window</name>
         <message>
+            <source>Oscilloscope</source>
+            <translation>Oszilloskop</translation>
+        </message>
+        <message>
+            <source>Baseband spectrum</source>
+            <translation>Basisbandspektrum</translation>
+        </message>
+        <message>
             <source>DMR Analysis</source>
             <translation>DMR-Analyse</translation>
         </message>
@@ -1406,6 +1414,132 @@ Der Analyzer misst alle RF-Verstärkungsstufen bei der gewählten IF-Verstärkun
         <message>
             <source>%1 / %2</source>
             <translation>%1 / %2</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmSpectrumPlot</name>
+        <message>
+            <source>%1 kHz</source>
+            <translation>%1 kHz</translation>
+        </message>
+        <message>
+            <source>%1 dB</source>
+            <translation>%1 dB</translation>
+        </message>
+        <message>
+            <source>dB re 1 Hz RMS</source>
+            <translation>dB bezogen auf 1 Hz RMS</translation>
+        </message>
+        <message>
+            <source>H%1</source>
+            <translation>H%1</translation>
+        </message>
+    </context>
+    <context>
+        <name>FmSpectrumPanel</name>
+        <message>
+            <source>FFT length</source>
+            <translation>FFT-Länge</translation>
+        </message>
+        <message>
+            <source>Rectangular</source>
+            <translation>Rechteck</translation>
+        </message>
+        <message>
+            <source>Hann</source>
+            <translation>Hann</translation>
+        </message>
+        <message>
+            <source>Hamming</source>
+            <translation>Hamming</translation>
+        </message>
+        <message>
+            <source>Blackman</source>
+            <translation>Blackman</translation>
+        </message>
+        <message>
+            <source>Blackman–Harris</source>
+            <translation>Blackman–Harris</translation>
+        </message>
+        <message>
+            <source>Window</source>
+            <translation>Fenster</translation>
+        </message>
+        <message>
+            <source>Power averages</source>
+            <translation>Leistungsmittelungen</translation>
+        </message>
+        <message>
+            <source>Remove DC</source>
+            <translation>Gleichanteil entfernen</translation>
+        </message>
+        <message>
+            <source>Auto fundamental</source>
+            <translation>Automatische Grundfrequenz</translation>
+        </message>
+        <message>
+            <source>Manual fundamental (Hz)</source>
+            <translation>Manuelle Grundfrequenz (Hz)</translation>
+        </message>
+        <message>
+            <source>Highest harmonic</source>
+            <translation>Höchste Harmonische</translation>
+        </message>
+        <message>
+            <source>FM input…</source>
+            <translation>FM-Eingang…</translation>
+        </message>
+        <message>
+            <source>Harmonic</source>
+            <translation>Harmonische</translation>
+        </message>
+        <message>
+            <source>Frequency (Hz)</source>
+            <translation>Frequenz (Hz)</translation>
+        </message>
+        <message>
+            <source>Amplitude (Hz RMS)</source>
+            <translation>Amplitude (Hz RMS)</translation>
+        </message>
+        <message>
+            <source>Level (dBc)</source>
+            <translation>Pegel (dBc)</translation>
+        </message>
+        <message>
+            <source>Waiting for a complete in-gate FFT window.</source>
+            <translation>Warte auf ein vollständiges FFT-Fenster oberhalb der Pegelschwelle.</translation>
+        </message>
+        <message>
+            <source>Usable up to %1 Hz</source>
+            <translation>Nutzbar bis %1 Hz</translation>
+        </message>
+        <message>
+            <source>Estimated upper limit %1 Hz · source RF bandwidth unknown</source>
+            <translation>Geschätzte Obergrenze %1 Hz · HF-Bandbreite der Quelle unbekannt</translation>
+        </message>
+        <message>
+            <source>%1 · ENBW %2 Hz · %3 frame(s) averaged</source>
+            <translation>%1 · ENBW %2 Hz · %3 FFT-Fenster gemittelt</translation>
+        </message>
+        <message>
+            <source>
+Fundamental %1 Hz · A1 %2 Hz RMS · THD %3 % · N = %4</source>
+            <translation>
+Grundfrequenz %1 Hz · A1 %2 Hz RMS · Klirrfaktor %3 % · N = %4</translation>
+        </message>
+        <message>
+            <source>
+No reliable fundamental in the measurable range.</source>
+            <translation>
+Keine zuverlässige Grundfrequenz im Messbereich.</translation>
+        </message>
+        <message>
+            <source> · Bandwidth limited</source>
+            <translation> · Bandbreitenbegrenzt</translation>
+        </message>
+        <message>
+            <source>H%1</source>
+            <translation>H%1</translation>
         </message>
     </context>
 </TS>

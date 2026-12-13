@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace dmr {
@@ -39,6 +40,27 @@ enum class FftWindow {
     blackman,
     blackman_harris
 };
+double fft_window_weight(FftWindow window, double phase);
+const char* fft_window_name(FftWindow window);
+std::optional<FftWindow> parse_fft_window(const std::string& name);
+
+class FftPlan {
+public:
+    explicit FftPlan(int bins);
+
+    int input_index(int sample) const
+    {
+        return reversed[sample];
+    }
+
+    // Input is in bit-reversed order. Output is in ordinary bin order.
+    void execute(std::complex<double>* data) const;
+
+private:
+    std::vector<std::complex<double>> roots;
+    std::vector<int> reversed;
+};
+
 struct SpectrumConfig {
     static constexpr int default_bins = 4096;
     static constexpr int default_bandwidth_hz = 25000;
@@ -104,8 +126,7 @@ private:
     std::vector<double> gate_power;
     std::vector<double> psd;
     std::vector<double> avg;
-    std::vector<std::complex<double>> roots;
-    std::vector<int> reversed;
+    FftPlan fft_plan;
     std::vector<IQ> buf;
     std::vector<std::complex<double>> fft;
     std::vector<std::vector<double>> past;

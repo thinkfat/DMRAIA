@@ -3,6 +3,7 @@
 #include "decoder.h"
 #include "fm_measurement.hpp"
 #include "fm_scope.hpp"
+#include "fm_spectrum.hpp"
 #include "frontend.hpp"
 #include "iq_capture.hpp"
 #include "m17_receiver.hpp"
@@ -146,6 +147,8 @@ public:
     void request_fm(std::optional<FmSettings> settings);
     std::atomic<uint64_t> scope_request{0};
     void request_scope(std::optional<FmScopeConfig> config);
+    void request_fm_spectrum(std::optional<FmSpectrumConfig> config);
+    std::shared_ptr<const FmSpectrumReading> fm_spectrum_snapshot();
     static constexpr uint64_t cohort_enabled = 1u << 11;
     std::atomic<uint64_t> cohort_request{0};
     void request_cohort(CohortSelection selected, bool enabled)
@@ -201,6 +204,11 @@ private:
     std::atomic<Protocol> active_protocol{Protocol::dmr};
     std::mutex mx;
     std::optional<FmScopeConfig> scope_config;
+    std::optional<FmSpectrumConfig> fm_spectrum_config;
+    std::atomic<uint64_t> fm_spectrum_request{0};
+    uint64_t fm_spectrum_display_request = 0;
+    uint64_t fm_spectrum_display_input = 0;
+    std::shared_ptr<const FmSpectrumReading> fm_spectrum_display;
     std::deque<int16_t> audio;
     int queued_slot = 2;
     std::shared_ptr<const DisplayFrame> frame;

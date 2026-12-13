@@ -50,7 +50,9 @@ int checked_bins(int bins)
     }
     return bins;
 }
-double window_weight(FftWindow window, double phase)
+}
+
+double fft_window_weight(FftWindow window, double phase)
 {
     switch (window) {
     case FftWindow::rectangular:
@@ -68,6 +70,30 @@ double window_weight(FftWindow window, double phase)
     throw std::invalid_argument("Unsupported spectrum window");
 }
 
+const char* fft_window_name(FftWindow window)
+{
+    switch (window) {
+    case FftWindow::rectangular: return "rectangular";
+    case FftWindow::hann: return "hann";
+    case FftWindow::hamming: return "hamming";
+    case FftWindow::blackman: return "blackman";
+    case FftWindow::blackman_harris: return "blackman-harris";
+    }
+    throw std::invalid_argument("Unsupported spectrum window");
+}
+
+std::optional<FftWindow> parse_fft_window(const std::string& name)
+{
+    for (auto window : {FftWindow::rectangular, FftWindow::hann, FftWindow::hamming,
+                        FftWindow::blackman, FftWindow::blackman_harris}) {
+        if (name == fft_window_name(window)) {
+            return window;
+        }
+    }
+    return {};
+}
+
+namespace {
 using Complex = std::complex<double>;
 
 void fft_stage(Complex* data, const Complex* twiddles, int bins, int half)
@@ -132,6 +158,30 @@ void transform(Complex* data, const Complex* twiddles, int bins)
 #endif
 }
 }
+FftPlan::FftPlan(int bins)
+    : roots(checked_bins(bins) - 1), reversed(bins)
+{
+    const double turn = 2 * std::acos(-1.);
+    for (int i = 0; i < bins; ++i) {
+        reversed[i] = (reversed[i / 2] >> 1) | ((i & 1) * (bins / 2));
+    }
+    // Store each stage's roots contiguously for the butterfly loads.
+    const int last_stage = bins / 2 - 1;
+    for (int k = 0; k < bins / 2; ++k) {
+        roots[last_stage + k] = std::polar(1., -turn * k / bins);
+    }
+    for (int half = 1; half < bins / 2; half *= 2) {
+        for (int k = 0; k < half; ++k) {
+            roots[half - 1 + k] = roots[last_stage + k * (bins / (2 * half))];
+        }
+    }
+}
+
+void FftPlan::execute(std::complex<double>* data) const
+{
+    transform(data, roots.data(), reversed.size());
+}
+
 Spectrum::Spectrum(bool wideband,
                    double threshold_db,
                    double waterfall_floor,
@@ -146,8 +196,7 @@ Spectrum::Spectrum(bool wideband,
       gate_power(nfft),
       psd(nfft),
       avg(nfft),
-      roots(nfft - 1),
-      reversed(nfft),
+      fft_plan(nfft),
       buf(nfft),
       fft(nfft),
       past(12, std::vector<double>(nfft))
@@ -155,19 +204,8 @@ Spectrum::Spectrum(bool wideband,
     set_threshold(threshold_db);
     const double turn = 2 * std::acos(-1.);
     for (int i = 0; i < nfft; ++i) {
-        win[i] = window_weight(config.window, turn * i / (nfft - 1));
+        win[i] = fft_window_weight(config.window, turn * i / (nfft - 1));
         norm += win[i] * win[i];
-        reversed[i] = (reversed[i / 2] >> 1) | ((i & 1) * (nfft / 2));
-    }
-    // Store each stage's roots contiguously for the butterfly loads.
-    const int last_stage = nfft / 2 - 1;
-    for (int k = 0; k < nfft / 2; ++k) {
-        roots[last_stage + k] = std::polar(1., -turn * k / nfft);
-    }
-    for (int half = 1; half < nfft / 2; half *= 2) {
-        for (int k = 0; k < half; ++k) {
-            roots[half - 1 + k] = roots[last_stage + k * (nfft / (2 * half))];
-        }
     }
     const double bandwidth = std::clamp(config.bandwidth_hz, 1, rate);
     for (int j = 0; j <= width; ++j) {
@@ -211,10 +249,10 @@ void Spectrum::frame()
         return;
     }
     for (int i = 0; i < nfft; ++i) {
-        fft[reversed[i]] =
+        fft[fft_plan.input_index(i)] =
             std::complex<double>(buf[(samples + i) & (nfft - 1)]) * win[i];
     }
-    transform(fft.data(), roots.data(), nfft);
+    fft_plan.execute(fft.data());
     for (int i = 0; i < nfft; ++i) {
         psd[i] = std::norm(fft[(i + nfft / 2) & (nfft - 1)]) / (rate * norm);
     }
