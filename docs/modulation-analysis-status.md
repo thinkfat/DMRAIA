@@ -43,7 +43,7 @@ Der lokale Entwicklungsplan war bei Arbeitsbeginn unversioniert.
 | M10 · Manuelle Desktop-Abnahme | PASS | Der Benutzer hat die erfolgreiche Desktop-Abnahme bestätigt. |
 | M10 · Explorative DB0FDA-Auswertung | PASS | Die ersten 30 s wurden mit extrahierten Empfängerentscheidungen in M9 und M10 verarbeitet. |
 | M10 · DB0FDA-Vergleich mit TX-Referenz | BLOCKED | Eine unabhängige TX-Symbolfolge zur Aufnahme fehlt. |
-| M10 · macOS-Prüfung | NOT RUN | Plattformprüfung steht aus. |
+| M10 · macOS-Build | PASS | Der Benutzer hat den Build für `fbce819` (`M10_handoff`) erfolgreich durchgeführt. |
 | M11 · Automatisierung, Abschlussvalidierung und Dokumentation | TODO | Abhängig von M1–M10. |
 
 ## Zusätzliche Features
@@ -443,5 +443,6 @@ Die ersten 30 s wurden in M4 ausgewertet.
   für M17. Protokolle stehen lokal unter `build/m10-verification/`.
 - Der Benutzer hat die manuelle Desktop-Abnahme erfolgreich durchgeführt.
   Der M4-Vergleich und die Hypothesen sind im M10-Bericht dokumentiert.
-  Die macOS-Prüfung und der zusätzliche Vergleich mit einer unabhängigen
-  TX-Symbolfolge sind separat als offen erfasst.
+  Der Benutzer hat außerdem den macOS-Build für `fbce819`
+  (`M10_handoff`) erfolgreich durchgeführt. Der zusätzliche Vergleich
+  mit einer unabhängigen TX-Symbolfolge bleibt offen.

@@ -1,5 +1,36 @@
 # Changelog
 
+## v2.0.0 · 2026-12-30
+
+### Added
+
+- DMR and M17 symbol-level statistics with an affine gain and offset
+  fit, symbol history, transition matrices, and cohort filters for
+  histograms and eye diagrams.
+  [Symbol measurements](docs/modulation-analysis-m1.md) ·
+  [Symbol history](docs/modulation-analysis-m2.md) ·
+  [Conditioned plots](docs/modulation-analysis-m3.md)
+- A protocol-independent FM analysis path with narrow and wide input
+  selections, an oscilloscope with edge triggering and optional sinc
+  reconstruction, square-wave measurements, and a baseband spectrum
+  with harmonic markers and THD.
+  [FM measurement path](docs/modulation-analysis-m5.md) ·
+  [Oscilloscope](docs/modulation-analysis-m6.md) ·
+  [Baseband spectrum](docs/modulation-analysis-m7.md)
+- Manual modulation frequency-response and input-level sweeps with
+  repeatable measurement points, reference selection, and CSV and JSON
+  export.
+  [Manual sweeps](docs/modulation-analysis-m8.md)
+- FM reference reconstruction and residual analysis for DMR and M17
+  captures with known symbol sequences. The transfer view adds static
+  deviation curves and a coherence-qualified Welch response with
+  magnitude, phase, and group delay.
+  [Reference and residual analysis](docs/modulation-analysis-m9.md) ·
+  [Transfer analysis](docs/modulation-analysis-m10.md)
+- Offline exports for the new measurements and tools to prepare
+  exploratory symbol references from DMR receiver decisions.
+  [Receiver-decision tools](docs/dmr-decision-reference.md)
+
 ## v1.1.1 · 2026-12-12
 
 ### Fixed

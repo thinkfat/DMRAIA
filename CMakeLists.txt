@@ -116,8 +116,8 @@ if(DMR_BUILD_GUI)
         set_target_properties(dmr_analyzer PROPERTIES
             MACOSX_BUNDLE TRUE
             MACOSX_BUNDLE_BUNDLE_NAME "DMR Analyzer"
-            MACOSX_BUNDLE_SHORT_VERSION_STRING "1.1.0"
-            MACOSX_BUNDLE_BUNDLE_VERSION "1.1.0"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "2.0.0"
+            MACOSX_BUNDLE_BUNDLE_VERSION "2.0.0"
             MACOSX_BUNDLE_GUI_IDENTIFIER org.thinkfat.DMRAIA
             OUTPUT_NAME "DMR Analyzer")
     endif()
